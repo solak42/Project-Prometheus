@@ -1,0 +1,115 @@
+{
+  "version": "0.7.0",
+  "disciplines": [
+    {
+      "id": "fire",
+      "name": "Fire",
+      "color": "#F97316",
+      "skill_id": "magic_fire",
+      "primary_attribute": "INT",
+      "resonance_biomes": ["desert", "mountain"],
+      "resonance_conditions": ["arid", "arid_heat"],
+      "resonance_buildings": ["smeltery", "smithy"],
+      "description": "Controlled thermal energy for cold protection, kiln efficiency, and metallurgical heat."
+    },
+    {
+      "id": "water",
+      "name": "Water",
+      "color": "#38BDF8",
+      "skill_id": "magic_water",
+      "primary_attribute": "WIS",
+      "resonance_biomes": ["water", "plains"],
+      "resonance_conditions": ["lush"],
+      "resonance_buildings": ["well", "farm_plot"],
+      "description": "Hydrological manipulation using real freshwater for conservation and farm irrigation."
+    },
+    {
+      "id": "earth",
+      "name": "Earth",
+      "color": "#D97706",
+      "skill_id": "magic_earth",
+      "primary_attribute": "WIS",
+      "resonance_biomes": ["mountain", "desert"],
+      "resonance_conditions": ["temperate"],
+      "resonance_buildings": ["storehouse", "basic_workshop"],
+      "description": "Geological attunement for mineral prospecting, quarrying, and structural reinforcement."
+    },
+    {
+      "id": "wind",
+      "name": "Wind",
+      "color": "#67E8F9",
+      "skill_id": "magic_wind",
+      "primary_attribute": "INT",
+      "resonance_biomes": ["plains", "mountain"],
+      "resonance_conditions": ["temperate"],
+      "resonance_buildings": ["marketplace", "basic_workshop"],
+      "description": "Atmospheric currents easing long-distance travel, caravan endurance, and bellows work."
+    },
+    {
+      "id": "lightning",
+      "name": "Lightning",
+      "color": "#FACC15",
+      "skill_id": "magic_lightning",
+      "primary_attribute": "INT",
+      "resonance_biomes": ["mountain"],
+      "resonance_conditions": ["arid_heat", "frost"],
+      "resonance_buildings": ["smeltery", "arcane_academy"],
+      "description": "Focused bio-electrical acuity and controlled energy transfer into crystalline storage."
+    },
+    {
+      "id": "ice",
+      "name": "Ice",
+      "color": "#93C5FD",
+      "skill_id": "magic_ice",
+      "primary_attribute": "INT",
+      "resonance_biomes": ["mountain", "water"],
+      "resonance_conditions": ["freezing", "frost", "marine_ice"],
+      "resonance_buildings": ["granary", "storehouse"],
+      "description": "Endothermic cooling for extreme-heat shelter and granary food preservation."
+    },
+    {
+      "id": "nature",
+      "name": "Nature",
+      "color": "#34D399",
+      "skill_id": "magic_nature",
+      "primary_attribute": "WIS",
+      "resonance_biomes": ["forest", "plains"],
+      "resonance_conditions": ["lush"],
+      "resonance_buildings": ["farm_plot", "granary"],
+      "description": "Ecological harmony supporting watered crop growth and natural renewable flora recovery."
+    },
+    {
+      "id": "light",
+      "name": "Light",
+      "color": "#FDE047",
+      "skill_id": "magic_light",
+      "primary_attribute": "WIS",
+      "resonance_biomes": ["plains"],
+      "resonance_conditions": ["temperate", "lush"],
+      "resonance_buildings": ["communal_hall", "learning_hall"],
+      "description": "Restorative radiance for calm illumination, community harmony, and bounded wound mending."
+    },
+    {
+      "id": "shadow",
+      "name": "Shadow",
+      "color": "#818CF8",
+      "skill_id": "magic_shadow",
+      "primary_attribute": "WIS",
+      "resonance_biomes": ["forest", "mountain"],
+      "resonance_conditions": ["frost", "temperate"],
+      "resonance_buildings": ["guild_hall", "arcane_academy"],
+      "description": "Subtle frontier concealment, quiet endurance, and high-efficiency ambient mana siphoning."
+    },
+    {
+      "id": "arcane",
+      "name": "Arcane",
+      "color": "#C084FC",
+      "skill_id": "magic_arcane",
+      "primary_attribute": "INT",
+      "resonance_biomes": ["mountain", "forest"],
+      "resonance_conditions": ["temperate"],
+      "resonance_buildings": ["arcane_academy", "learning_hall"],
+      "description": "Pure ley-field analysis, spellcraft theory, research acceleration, and runic inscription."
+    }
+  ]
+}

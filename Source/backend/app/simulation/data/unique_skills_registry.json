@@ -1,0 +1,77 @@
+{
+  "version": "0.7.0",
+  "unique_skills": [
+    {
+      "id": "leyline_sensitivity",
+      "name": "Leyline Sensitivity",
+      "category": "mana",
+      "bonus_key": "mana_recovery_mult",
+      "bonus_value": 0.22,
+      "requirements_summary": "Awakened + Mana Control Rank B + 30+ visited sectors + Magical Aptitude >= 0.78",
+      "description": "Attunes directly to planetary ley currents (+22% mana recovery and lower local tile depletion)."
+    },
+    {
+      "id": "archivists_insight",
+      "name": "Archivist's Insight",
+      "category": "knowledge",
+      "bonus_key": "research_speed_mult",
+      "bonus_value": 0.20,
+      "requirements_summary": "5+ learned spells + Learning Rank B + 8+ mentorship sessions",
+      "description": "Synthesizes arcane theory rapidly (+20% research and mentorship transmission speed)."
+    },
+    {
+      "id": "soulforgers_touch",
+      "name": "Soulforger's Touch",
+      "category": "enchanting",
+      "bonus_key": "enchant_quality_bonus",
+      "bonus_value": 12.0,
+      "requirements_summary": "Enchanting Rank B + crafted a Rare/Epic item + Crafting Aptitude >= 0.75",
+      "description": "Binds runic formulas into exceptional craftwork (+12 quality ceiling and Legendary enchantment eligibility)."
+    },
+    {
+      "id": "lifebinders_grace",
+      "name": "Lifebinder's Grace",
+      "category": "restoration",
+      "bonus_key": "healing_efficiency_mult",
+      "bonus_value": 0.25,
+      "requirements_summary": "Light Magic Rank C + Herbalism Rank C + 10+ healing or caregiving acts",
+      "description": "Harmonizes restorative radiance and herbalism (+25% bounded healing effectiveness)."
+    },
+    {
+      "id": "earthshapers_harmony",
+      "name": "Earthshaper's Harmony",
+      "category": "infrastructure",
+      "bonus_key": "construction_efficiency_mult",
+      "bonus_value": 0.25,
+      "requirements_summary": "Earth Magic Rank C + Masonry Rank C + Construction Rank C",
+      "description": "Aligns stonecraft with earth magic (+25% construction and maintenance efficiency)."
+    },
+    {
+      "id": "verdant_sovereign",
+      "name": "Verdant Sovereign",
+      "category": "ecology",
+      "bonus_key": "farm_yield_mult",
+      "bonus_value": 0.20,
+      "requirements_summary": "Nature Magic Rank C + Farming Rank B + 15+ agricultural harvests",
+      "description": "Cultivates resilient seasonal harvests (+20% farm harvest resilience and ecological stewardship)."
+    },
+    {
+      "id": "aether_weaver",
+      "name": "Aether Weaver",
+      "category": "mana",
+      "bonus_key": "fatigue_reduction_mult",
+      "bonus_value": 0.20,
+      "requirements_summary": "3+ elemental disciplines at Rank C+ and INT >= 18",
+      "description": "Balances multi-disciplinary casting cleanly (-20% magical fatigue accumulation)."
+    },
+    {
+      "id": "arcane_architect",
+      "name": "Arcane Architect",
+      "category": "magitech",
+      "bonus_key": "magitech_efficiency_mult",
+      "bonus_value": 0.20,
+      "requirements_summary": "Magitech Engineering Rank C + participated in 2+ technology/Magitech breakthroughs",
+      "description": "Designs low-loss crystalline conduits (-20% Magitech mana upkeep and faster research)."
+    }
+  ]
+}

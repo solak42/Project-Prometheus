@@ -1,0 +1,62 @@
+{
+  "label": "optimized",
+  "results": [
+    {
+      "size": "64x64",
+      "tiles": 4096,
+      "citizens": 200,
+      "gen_s": 0.138,
+      "create_db_s": 0.28,
+      "avg_tick_ms": 41.63,
+      "tps": 24.0,
+      "save_s": 0.155,
+      "load_s": 0.202,
+      "db_mb": 2.62,
+      "raw_tiles_kb": 2745.1,
+      "packed_tiles_kb": 182.6,
+      "rss_before_mb": 40.1,
+      "rss_after_mb": 101.6,
+      "recommended_max_speed": 50,
+      "hardware_tier": "standard_64",
+      "world_hash": "4443fac8deefacbf"
+    },
+    {
+      "size": "128x128",
+      "tiles": 16384,
+      "citizens": 300,
+      "gen_s": 0.609,
+      "create_db_s": 1.054,
+      "avg_tick_ms": 81.22,
+      "tps": 12.3,
+      "save_s": 0.292,
+      "load_s": 0.539,
+      "db_mb": 5.87,
+      "raw_tiles_kb": 8518.2,
+      "packed_tiles_kb": 738.8,
+      "rss_before_mb": 91.7,
+      "rss_after_mb": 235.5,
+      "recommended_max_speed": 25,
+      "hardware_tier": "regional_128",
+      "world_hash": "bbc4e2194fce7c83"
+    },
+    {
+      "size": "256x256",
+      "tiles": 65536,
+      "citizens": 400,
+      "gen_s": 2.456,
+      "create_db_s": 3.964,
+      "avg_tick_ms": 210.7,
+      "tps": 4.7,
+      "save_s": 0.813,
+      "load_s": 1.657,
+      "db_mb": 17.77,
+      "raw_tiles_kb": 30164.9,
+      "packed_tiles_kb": 2927.7,
+      "rss_before_mb": 192.2,
+      "rss_after_mb": 749.6,
+      "recommended_max_speed": 10,
+      "hardware_tier": "continental_256",
+      "world_hash": "158165f3e5b395f5"
+    }
+  ]
+}

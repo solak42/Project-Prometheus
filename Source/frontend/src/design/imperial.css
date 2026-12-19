@@ -1,0 +1,883 @@
+/* ==========================================================================
+   PROJECT PROMETHEUS — REALM AWAKENING: IMPERIAL EDITION (IMPERIAL FRAME KIT)
+   Richly illustrated high-fantasy MMORPG interface integrating the six
+   transparent RGBA PNG assets from /ui/imperial/frames/:
+     - window-frame.png      (ornate gold & silver window border)
+     - portrait-arch.png     (sculpted arched character portrait frame)
+     - button-frame.png      (engraved bronze & obsidian button)
+     - inventory-socket.png  (recessed metallic equipment slot)
+     - chronicle-frame.png   (aged leather & gold journal frame)
+     - compass-rose.png      (sculpted fantasy compass ornament)
+   100% offline, browser-cached, zero continuous animations, WCAG readable.
+   Lightweight themes remain untouched and selectable in Settings.
+   ========================================================================== */
+
+:root[data-theme="imperial_edition"] {
+  color-scheme: dark;
+  --bg-abyss: #0c0908;
+  --bg-panel: #15110e;
+  --bg-elevated: #1e1813;
+  --bg-input: #100d0b;
+  --bg-app: #0c0908;
+  --bg-surface: #15110e;
+  --bg-panel-solid: #181310;
+  --bg-hover: rgba(229, 193, 113, 0.12);
+  --surface-glass: rgba(21, 17, 14, var(--panel-opacity));
+  --surface-bar: #120e0b;
+  --surface-rail: #100c0a;
+
+  --border-subtle: rgba(196, 154, 78, 0.30);
+  --border-silver: rgba(206, 214, 224, 0.38);
+  --border-strong: rgba(218, 178, 96, 0.58);
+  --border-bright: rgba(242, 214, 140, 0.82);
+  --border-accent: rgba(229, 193, 113, 0.70);
+
+  --text-primary: #f7efe0;
+  --text-secondary: #d7c9af;
+  --text-muted: #a1927b;
+
+  --cyan: #67d3e0;
+  --cyan-dim: rgba(103, 211, 224, 0.14);
+  --silver: #ced6e2;
+  --violet: #b69cf4;
+  --violet-dim: rgba(182, 156, 244, 0.15);
+  --gold: #e5c171;
+  --gold-dim: rgba(229, 193, 113, 0.16);
+  --accent-bronze: #b88b43;
+  --accent-bronze-soft: rgba(184, 139, 67, 0.20);
+  --accent-crimson: #942636;
+  --accent-crimson-soft: rgba(148, 38, 54, 0.24);
+  --amber: #e6a84c;
+  --amber-dim: rgba(230, 168, 76, 0.18);
+  --emerald: #4cc38a;
+  --danger: #df5466;
+  --danger-dim: rgba(223, 84, 102, 0.18);
+
+  --surface-texture: url("/ui/imperial/imperial-stone-texture.svg");
+  --parchment-texture: url("/ui/imperial/imperial-parchment-dark.svg");
+  --shadow-elevated: 0 16px 38px rgba(0, 0, 0, 0.75), 0 0 0 1px rgba(218, 178, 96, 0.24);
+}
+
+/* Default (non-Imperial) fallback styling for new Imperial helper wrappers */
+.imperial-portrait-arch-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.imperial-portrait-arch-overlay {
+  display: none;
+  pointer-events: none;
+}
+.imperial-inv-socket {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  flex-shrink: 0;
+}
+.imperial-inv-socket-bg {
+  display: none;
+  pointer-events: none;
+}
+.imperial-inv-socket-icon {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.imperial-map-ornaments {
+  display: none;
+  pointer-events: none;
+}
+.imperial-banner-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  margin-right: 4px;
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.65));
+}
+
+/* ── 1. MAIN OBSERVATION TERMINAL SHELL ─────────────────────────────────── */
+[data-theme="imperial_edition"] body,
+[data-theme="imperial_edition"] .v101-shell,
+[data-theme="imperial_edition"] .terminal-shell {
+  background-color: #0c0908;
+  background-image:
+    radial-gradient(ellipse at 50% 0%, rgba(184, 139, 67, 0.13) 0%, transparent 58%),
+    var(--surface-texture);
+  background-repeat: no-repeat, repeat;
+  background-size: 100% 340px, 160px 160px;
+}
+
+/* Ornate Metallic Top Bar */
+[data-theme="imperial_edition"] .top-bar-v2 {
+  background-color: #130f0c;
+  background-image:
+    linear-gradient(180deg, rgba(242, 214, 140, 0.09) 0%, rgba(19, 15, 12, 0.94) 48%, rgba(11, 8, 7, 0.99) 100%),
+    var(--parchment-texture);
+  border-bottom: 2px solid #a47b39;
+  box-shadow:
+    inset 0 1px 0 rgba(247, 227, 164, 0.25),
+    inset 0 -1px 0 rgba(206, 214, 224, 0.20),
+    0 4px 16px rgba(0, 0, 0, 0.62);
+}
+
+[data-theme="imperial_edition"] .tb2-brand {
+  color: #f2da97;
+}
+
+[data-theme="imperial_edition"] .tb2-brand-name {
+  font-family: var(--font-serif);
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  color: #f7ebd0;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.85);
+}
+
+[data-theme="imperial_edition"] .tb2-version {
+  font-family: var(--font-serif);
+  color: #f5df9e;
+  border: 1px solid rgba(229, 193, 113, 0.6);
+  background: linear-gradient(180deg, rgba(184, 139, 67, 0.26) 0%, rgba(92, 66, 26, 0.34) 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 243, 200, 0.24);
+}
+
+/* Ornate Left Navigation Rail */
+[data-theme="imperial_edition"] .left-nav-rail {
+  background-color: #110d0b;
+  background-image:
+    linear-gradient(90deg, rgba(148, 38, 54, 0.09) 0%, transparent 20%, rgba(0, 0, 0, 0.28) 100%),
+    var(--surface-texture);
+  border-right: 2px solid #916a30;
+  box-shadow: inset -1px 0 0 rgba(242, 214, 140, 0.22);
+}
+
+[data-theme="imperial_edition"] .rail-btn {
+  color: #c5af88;
+  background: linear-gradient(180deg, rgba(38, 30, 23, 0.78) 0%, rgba(18, 14, 11, 0.94) 100%);
+  border: 1px solid rgba(184, 139, 67, 0.36);
+  box-shadow: inset 0 1px 0 rgba(242, 214, 140, 0.14), 0 2px 5px rgba(0, 0, 0, 0.45);
+}
+
+[data-theme="imperial_edition"] .rail-btn:hover:not(:disabled) {
+  color: #fff3d6;
+  border-color: #e5c171;
+  background: linear-gradient(180deg, rgba(184, 139, 67, 0.28) 0%, rgba(45, 34, 22, 0.94) 100%);
+}
+
+[data-theme="imperial_edition"] .rail-btn.active {
+  color: #fff3cf;
+  border-color: #f3dc9a;
+  background: linear-gradient(180deg, rgba(148, 38, 54, 0.48) 0%, rgba(74, 24, 30, 0.76) 55%, rgba(36, 24, 16, 0.96) 100%);
+  box-shadow: inset 0 0 0 1px rgba(243, 220, 154, 0.36), 0 2px 8px rgba(0, 0, 0, 0.55);
+}
+
+[data-theme="imperial_edition"] .rail-btn.active::before {
+  background: linear-gradient(180deg, #f7e3a4 0%, #b88b43 100%);
+  width: 3px;
+}
+
+/* Telemetry Drawer & Right Inspector */
+[data-theme="imperial_edition"] .telemetry-drawer,
+[data-theme="imperial_edition"] .v101-right-inspector-wrap {
+  background-color: #14100d;
+  background-image: var(--surface-texture);
+  border-left: 2px solid #916a30;
+  box-shadow: inset 1px 0 0 rgba(242, 214, 140, 0.18), -6px 0 22px rgba(0, 0, 0, 0.55);
+}
+
+[data-theme="imperial_edition"] .telemetry-drawer {
+  border-left: none;
+  border-right: 2px solid #916a30;
+  box-shadow: inset -1px 0 0 rgba(242, 214, 140, 0.18), 6px 0 22px rgba(0, 0, 0, 0.55);
+}
+
+[data-theme="imperial_edition"] .bottom-status-bar {
+  background-color: #110d0b;
+  background-image:
+    linear-gradient(180deg, rgba(184, 139, 67, 0.12) 0%, rgba(14, 11, 9, 0.98) 100%),
+    var(--parchment-texture);
+  border-top: 2px solid #916a30;
+  box-shadow: inset 0 1px 0 rgba(242, 214, 140, 0.22);
+}
+
+/* ── 2. ENGRAVED BRONZE BUTTONS (button-frame.png) & CONTROLS ───────────── */
+[data-theme="imperial_edition"] .btn,
+[data-theme="imperial_edition"] .hud-tab,
+[data-theme="imperial_edition"] .dock-tab,
+[data-theme="imperial_edition"] .notif-inspect-btn {
+  background: linear-gradient(180deg, #28211a 0%, #191410 55%, #120e0b 100%);
+  border: 1px solid #9c7435;
+  color: #f1e5cd;
+  box-shadow:
+    inset 0 1px 0 rgba(245, 223, 158, 0.22),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.55),
+    0 1px 3px rgba(0, 0, 0, 0.45);
+  transition: border-color 120ms ease, filter 120ms ease, color 120ms ease;
+}
+
+[data-theme="imperial_edition"] .btn:hover:not(:disabled),
+[data-theme="imperial_edition"] .hud-tab:hover:not(:disabled),
+[data-theme="imperial_edition"] .dock-tab:hover:not(:disabled) {
+  border-color: #f0d58c;
+  background: linear-gradient(180deg, #372b1f 0%, #241c14 55%, #18120d 100%);
+  color: #fff7e2;
+}
+
+/* Primary & Key Character Action Buttons using illustrated button-frame.png */
+[data-theme="imperial_edition"] .btn-primary,
+[data-theme="imperial_edition"] .btn-cyan,
+[data-theme="imperial_edition"] .imperial-action-btn {
+  background: transparent;
+  border: 8px solid transparent;
+  border-image-source: url("/ui/imperial/frames/button-frame.png");
+  border-image-slice: 62 152 62 152 fill;
+  border-image-width: 10px 22px 10px 22px;
+  border-image-repeat: stretch;
+  color: #fcf1d4;
+  font-family: var(--font-serif);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.92);
+  padding: 2px 10px;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.58);
+}
+
+[data-theme="imperial_edition"] .btn-primary:hover:not(:disabled),
+[data-theme="imperial_edition"] .btn-cyan:hover:not(:disabled),
+[data-theme="imperial_edition"] .imperial-action-btn:hover:not(:disabled) {
+  background: transparent;
+  filter: brightness(1.16);
+  color: #fff9e8;
+}
+
+[data-theme="imperial_edition"] .btn-violet {
+  background: linear-gradient(180deg, #4b3678 0%, #2f214f 100%);
+  border-color: #b69cf4;
+  color: #f3ecff;
+}
+
+[data-theme="imperial_edition"] .btn-danger {
+  background: linear-gradient(180deg, #8b2434 0%, #591620 100%);
+  border-color: #e47888;
+  color: #fff0f2;
+}
+
+[data-theme="imperial_edition"] .dock-tabs {
+  background: linear-gradient(180deg, #1b1511 0%, #110d0a 100%);
+  border-bottom: 2px solid #916a30;
+  padding: 5px 6px;
+  gap: 4px;
+}
+
+[data-theme="imperial_edition"] .dock-tab {
+  font-family: var(--font-serif);
+  font-size: 10.5px;
+  letter-spacing: 0.04em;
+}
+
+[data-theme="imperial_edition"] .dock-tab.active,
+[data-theme="imperial_edition"] .dock-tab.active-violet,
+[data-theme="imperial_edition"] .dock-tab.active-gold,
+[data-theme="imperial_edition"] .dock-tab.active-emerald {
+  background: linear-gradient(180deg, rgba(148, 38, 54, 0.48) 0%, rgba(84, 30, 34, 0.74) 55%, rgba(32, 22, 16, 0.96) 100%);
+  border-color: #f3dc9a;
+  color: #fff4d6;
+  box-shadow: inset 0 1px 0 rgba(255, 240, 194, 0.32), inset 0 -2px 0 #e5c171;
+}
+
+/* Inputs, Selects & Gilded Sliders */
+[data-theme="imperial_edition"] select,
+[data-theme="imperial_edition"] .input-select,
+[data-theme="imperial_edition"] input[type="text"],
+[data-theme="imperial_edition"] input[type="search"],
+[data-theme="imperial_edition"] input[type="number"],
+[data-theme="imperial_edition"] textarea {
+  color-scheme: dark;
+  background-color: #14100c;
+  background-image: linear-gradient(180deg, #0f0c09 0%, #19140f 100%);
+  border: 1px solid rgba(184, 139, 67, 0.56);
+  color: #f6eedc;
+  box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.55), 0 1px 0 rgba(242, 214, 140, 0.14);
+}
+
+[data-theme="imperial_edition"] select option,
+[data-theme="imperial_edition"] select optgroup {
+  background-color: #16110d;
+  color: #f6eedc;
+}
+
+[data-theme="imperial_edition"] select option:checked,
+[data-theme="imperial_edition"] select option:hover,
+[data-theme="imperial_edition"] select option:focus {
+  background-color: #3a2a1a;
+  color: #fff6dc;
+}
+
+[data-theme="imperial_edition"] input[type="range"] {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 5px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #6d4f20 0%, #c89e4e 50%, #6d4f20 100%);
+  border: 1px solid rgba(242, 214, 140, 0.45);
+}
+
+[data-theme="imperial_edition"] input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #fff4cc 0%, #dfb864 45%, #845e22 100%);
+  border: 1.5px solid #f7e3a4;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.75);
+  cursor: pointer;
+}
+
+/* ── 3. WORLD MAP — window-frame.png + compass-rose.png ─────────────────── */
+[data-theme="imperial_edition"] .v101-map-pane {
+  position: relative;
+  border: 16px solid transparent;
+  border-image-source: url("/ui/imperial/frames/window-frame.png");
+  border-image-slice: 118 148 86 148;
+  border-image-width: 24px 26px 20px 26px;
+  border-image-repeat: stretch;
+  background-color: #0b0908;
+  box-shadow: inset 0 0 26px rgba(0, 0, 0, 0.76);
+}
+
+[data-theme="imperial_edition"] .imperial-map-ornaments {
+  display: block;
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 14;
+}
+
+[data-theme="imperial_edition"] .imperial-compass-img {
+  position: absolute;
+  right: 12px;
+  bottom: 42px;
+  width: 82px;
+  height: 74px;
+  object-fit: contain;
+  opacity: 0.92;
+  filter: drop-shadow(0 4px 12px rgba(0, 0, 0, 0.8));
+  pointer-events: none;
+}
+
+/* ── 4. SOUL DOSSIER — portrait-arch.png, window-frame.png, inventory-socket.png ── */
+[data-theme="imperial_edition"] .sd-header {
+  background-color: #16110e;
+  background-image:
+    radial-gradient(ellipse at 22% 15%, rgba(229, 193, 113, 0.14) 0%, transparent 62%),
+    var(--parchment-texture);
+  border: 14px solid transparent;
+  border-image-source: url("/ui/imperial/frames/window-frame.png");
+  border-image-slice: 118 148 86 148;
+  border-image-width: 18px 20px 15px 20px;
+  border-image-repeat: stretch;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.62);
+  padding: 8px 10px 10px;
+}
+
+/* Sculpted Arched Portrait Container — expands smoothly when inspector widens */
+[data-theme="imperial_edition"] .imperial-portrait-arch-wrap {
+  width: clamp(96px, 30%, 134px);
+  aspect-ratio: 390 / 420;
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+[data-theme="imperial_edition"] .imperial-portrait-arch-inner {
+  position: absolute;
+  top: 16%;
+  left: 15%;
+  width: 70%;
+  height: 74%;
+  overflow: hidden;
+  border-radius: 48% 48% 6% 6% / 36% 36% 4% 4%;
+  background: #100d0b;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+[data-theme="imperial_edition"] .imperial-portrait-arch-inner .soul-portrait-frame,
+[data-theme="imperial_edition"] .imperial-portrait-arch-inner svg {
+  width: 100% !important;
+  height: 100% !important;
+}
+
+[data-theme="imperial_edition"] .imperial-portrait-arch-overlay {
+  display: block;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  pointer-events: none;
+  z-index: 2;
+  filter: drop-shadow(0 3px 8px rgba(0, 0, 0, 0.72));
+}
+
+[data-theme="imperial_edition"] .sd-name {
+  font-family: var(--font-serif);
+  font-size: 16.5px;
+  font-weight: 700;
+  color: #fcf3de;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9);
+}
+
+[data-theme="imperial_edition"] .sd-house {
+  color: #f0cf80;
+  font-family: var(--font-serif);
+}
+
+[data-theme="imperial_edition"] .sd-class-banner {
+  background: linear-gradient(90deg, rgba(148, 38, 54, 0.36) 0%, rgba(184, 139, 67, 0.20) 55%, rgba(22, 17, 14, 0.88) 100%);
+  border: 1px solid rgba(218, 178, 96, 0.54);
+  border-left: 3px solid #f0cf80;
+  color: #f1e3c7;
+}
+
+[data-theme="imperial_edition"] .sd-tabs {
+  border-bottom: 1px solid rgba(184, 139, 67, 0.44);
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 2px;
+}
+
+[data-theme="imperial_edition"] .sd-tab {
+  font-family: var(--font-serif);
+  font-size: 9.5px;
+  padding: 6px 2px;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: #b7a485;
+}
+
+[data-theme="imperial_edition"] .sd-tab.active {
+  color: #f7e3a4;
+  border-bottom: 2px solid #f0cf80;
+}
+
+/* Decorative Metallic HP, MP, SP, and XP Gauges */
+[data-theme="imperial_edition"] .sys-statbar-track {
+  position: relative;
+  height: 9px;
+  background: linear-gradient(180deg, #090706 0%, #17120e 100%);
+  border: 1px solid #a87f3b;
+  border-radius: 3px;
+  box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.85), 0 1px 0 rgba(245, 223, 158, 0.18);
+  overflow: hidden;
+}
+
+[data-theme="imperial_edition"] .sys-statbar-track::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(255, 248, 220, 0.22) 0%, transparent 48%, rgba(0, 0, 0, 0.28) 100%);
+  pointer-events: none;
+}
+
+[data-theme="imperial_edition"] .sys-statbar-fill.tone-vital {
+  background: linear-gradient(90deg, #7c1828 0%, #c82b40 60%, #ee5b6f 100%);
+}
+[data-theme="imperial_edition"] .sys-statbar-fill.tone-mana {
+  background: linear-gradient(90deg, #3a237c 0%, #6d49cc 55%, #b69cf4 100%);
+}
+[data-theme="imperial_edition"] .sys-statbar-fill.tone-stamina {
+  background: linear-gradient(90deg, #1d6447 0%, #379d70 60%, #66dba3 100%);
+}
+[data-theme="imperial_edition"] .sys-statbar-fill.tone-xp {
+  background: linear-gradient(90deg, #7d5717 0%, #cfa144 60%, #f8e29b 100%);
+}
+
+/* Sculpted Attribute Medallions */
+[data-theme="imperial_edition"] .attr-cell {
+  background: radial-gradient(circle at 50% 25%, #231b14 0%, #120e0b 100%);
+  border: 1px solid rgba(206, 165, 86, 0.56);
+  box-shadow: inset 0 1px 0 rgba(255, 240, 194, 0.22), inset 0 -2px 4px rgba(0, 0, 0, 0.65);
+  border-radius: 5px;
+}
+[data-theme="imperial_edition"] .attr-key {
+  font-family: var(--font-serif);
+  color: #d6b676;
+  letter-spacing: 0.08em;
+}
+[data-theme="imperial_edition"] .attr-val {
+  color: #fcf2dc;
+  font-size: 14.5px;
+}
+
+/* Illustrated Equipment Slots (inventory-socket.png) */
+[data-theme="imperial_edition"] button.equip-slot-card {
+  background: linear-gradient(180deg, #1b1510 0%, #110d0a 100%);
+  border: 1px solid rgba(196, 154, 78, 0.52);
+  border-left: 2px solid #e5c171;
+  padding: 6px 8px;
+  box-shadow: inset 0 1px 0 rgba(245, 223, 158, 0.14), 0 2px 6px rgba(0, 0, 0, 0.45);
+}
+
+[data-theme="imperial_edition"] button.equip-slot-card.equipped {
+  background: linear-gradient(180deg, #271e15 0%, #15100c 100%);
+  border-color: rgba(229, 193, 113, 0.76);
+}
+
+[data-theme="imperial_edition"] .imperial-inv-socket {
+  width: 44px;
+  height: 41px;
+  border-radius: 4px;
+  overflow: hidden;
+}
+
+[data-theme="imperial_edition"] .imperial-inv-socket-bg {
+  display: block;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  pointer-events: none;
+}
+
+/* ── 5. SYSTEM CHRONICLE — chronicle-frame.png ──────────────────────────── */
+[data-theme="imperial_edition"] .v11-bottom-dock {
+  border-top: 2px solid #967035;
+  background-color: #120e0b;
+  background-image: var(--surface-texture);
+}
+
+[data-theme="imperial_edition"] .v11-bottom-chronicle {
+  border-right: 2px solid #8c6730;
+}
+
+[data-theme="imperial_edition"] .notif-dock {
+  background-color: #16110d;
+  border: 14px solid transparent;
+  border-image-source: url("/ui/imperial/frames/chronicle-frame.png");
+  border-image-slice: 66 108 66 108 fill;
+  border-image-width: 16px 22px 16px 22px;
+  border-image-repeat: stretch;
+  box-shadow: inset 0 0 18px rgba(0, 0, 0, 0.55);
+}
+
+[data-theme="imperial_edition"] .notif-dock-header {
+  background: rgba(18, 13, 10, 0.78);
+  border-bottom: 1px solid rgba(218, 178, 96, 0.42);
+  flex-wrap: wrap;
+  row-gap: 4px;
+  padding: 4px 8px;
+}
+
+[data-theme="imperial_edition"] .notif-dock-controls {
+  flex-wrap: wrap;
+  row-gap: 4px;
+}
+
+[data-theme="imperial_edition"] .notif-search-input {
+  min-width: 82px;
+  max-width: 118px;
+}
+
+[data-theme="imperial_edition"] .notif-line {
+  background: rgba(15, 11, 9, 0.45);
+  border-bottom: 1px solid rgba(184, 139, 67, 0.18);
+}
+
+[data-theme="imperial_edition"] .notif-line.is-unread {
+  border-left: 3px solid #e5c171;
+  background: rgba(229, 193, 113, 0.10);
+}
+
+[data-theme="imperial_edition"] .notif-glyph-badge {
+  background: radial-gradient(circle at 35% 30%, #2a2118 0%, #120e0b 100%);
+  border: 1px solid rgba(218, 178, 96, 0.56);
+}
+
+[data-theme="imperial_edition"] .notif-unread-pill {
+  background: linear-gradient(180deg, rgba(148, 38, 54, 0.72) 0%, rgba(92, 22, 32, 0.90) 100%);
+  border-color: #f0cf80;
+  color: #fff3cf;
+}
+
+/* ── 6. KINGDOMS, ECONOMY, ARCANA, LEGENDS, BLOODLINES & MODALS ─────────── */
+[data-theme="imperial_edition"] .panel-header h2,
+[data-theme="imperial_edition"] .telemetry-drawer-title span,
+[data-theme="imperial_edition"] .notif-dock-title,
+[data-theme="imperial_edition"] .modal-header h3,
+[data-theme="imperial_edition"] .obs-card-title,
+[data-theme="imperial_edition"] .sd-block-head {
+  font-family: var(--font-serif);
+  letter-spacing: 0.09em;
+  color: #f4e6c6;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.85);
+}
+
+[data-theme="imperial_edition"] .sd-block,
+[data-theme="imperial_edition"] .obs-card,
+[data-theme="imperial_edition"] .v11-ctx-cell,
+[data-theme="imperial_edition"] .civic-card,
+[data-theme="imperial_edition"] .civic-detail-card,
+[data-theme="imperial_edition"] .civic-kpi,
+[data-theme="imperial_edition"] .econ-card,
+[data-theme="imperial_edition"] .arcana-card,
+[data-theme="imperial_edition"] .legends-card,
+[data-theme="imperial_edition"] .bloodline-card,
+[data-theme="imperial_edition"] .mgr-world-card,
+[data-theme="imperial_edition"] .panel,
+[data-theme="imperial_edition"] .soul-card {
+  background-color: #16110e;
+  background-image: var(--parchment-texture);
+  border: 8px solid transparent;
+  border-image-source: url("/ui/imperial/frames/chronicle-frame.png");
+  border-image-slice: 66 108 66 108;
+  border-image-width: 11px 14px 11px 14px;
+  border-image-repeat: stretch;
+  box-shadow: inset 0 1px 0 rgba(242, 214, 140, 0.10), 0 4px 12px rgba(0, 0, 0, 0.45);
+}
+
+/* Ornate Modals (Observer Console, Settings, Chronicle, Hall of Legends) using window-frame.png */
+[data-theme="imperial_edition"] .modal-backdrop {
+  background: rgba(6, 4, 3, 0.80);
+}
+
+[data-theme="imperial_edition"] .modal-panel,
+[data-theme="imperial_edition"] .modal-card {
+  background-color: #15110e;
+  background-image: var(--surface-texture);
+  border: 18px solid transparent;
+  border-image-source: url("/ui/imperial/frames/window-frame.png");
+  border-image-slice: 118 148 86 148;
+  border-image-width: 24px 26px 20px 26px;
+  border-image-repeat: stretch;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.86);
+}
+
+[data-theme="imperial_edition"] .modal-header {
+  background: linear-gradient(180deg, #221b14 0%, #15100c 100%);
+  border-bottom: none;
+  position: relative;
+  padding-bottom: 14px;
+}
+
+[data-theme="imperial_edition"] .modal-header::after {
+  content: "";
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: 0;
+  height: 14px;
+  background: url("/ui/imperial/imperial-crest-divider.svg") no-repeat center / 280px 14px;
+  pointer-events: none;
+}
+
+/* Observer Console checkbox/button breathing room */
+[data-theme="imperial_edition"] .checkbox-row {
+  gap: 8px;
+  margin-right: 10px;
+}
+
+/* Theme Cards in Settings */
+[data-theme="imperial_edition"] .theme-card {
+  background: linear-gradient(180deg, #1b1510 0%, #120e0b 100%);
+  border: 1px solid rgba(184, 139, 67, 0.42);
+}
+
+[data-theme="imperial_edition"] .theme-card.active {
+  border-color: #f5df9e;
+  background: linear-gradient(180deg, rgba(148, 38, 54, 0.34) 0%, rgba(36, 26, 18, 0.96) 100%);
+  box-shadow: inset 0 0 0 1px rgba(245, 223, 158, 0.35);
+}
+
+
+/* ── 10. IMPERIAL CHARACTER ARTWORK (FULL BODY, HEADSHOT & LIGHTBOX) ────── */
+.sd-fullbody-showcase {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.sd-fullbody-stage {
+  position: relative;
+  width: 100%;
+  height: clamp(220px, 34vh, 360px);
+  padding: 6px;
+  border-radius: 6px;
+  background: radial-gradient(ellipse at 50% 42%, #2a2118 0%, #120e0b 82%);
+  border: 1px solid rgba(218, 178, 96, 0.48);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: zoom-in;
+  overflow: hidden;
+}
+
+[data-theme="imperial_edition"] .sd-fullbody-stage {
+  border: 10px solid transparent;
+  border-image-source: url("/ui/imperial/frames/chronicle-frame.png");
+  border-image-slice: 66 108 66 108 fill;
+  border-image-width: 12px 15px 12px 15px;
+  border-image-repeat: stretch;
+  box-shadow: inset 0 0 24px rgba(0, 0, 0, 0.72), 0 4px 14px rgba(0, 0, 0, 0.52);
+}
+
+.sd-fullbody-img {
+  max-width: 100%;
+  max-height: 100%;
+  width: auto;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+  border-radius: 3px;
+  filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.65));
+}
+
+.sd-fullbody-img.is-deceased,
+.sd-headshot-img.is-deceased,
+.sd-lightbox-img.is-deceased {
+  filter: grayscale(0.72) contrast(0.95);
+}
+
+.sd-enlarge-badge {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 6px;
+  border-radius: 4px;
+  font-size: 9.5px;
+  background: rgba(14, 11, 9, 0.84);
+  border: 1px solid rgba(229, 193, 113, 0.56);
+  color: #f5df9e;
+  pointer-events: none;
+}
+
+.sd-portrait-mode-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.sd-portrait-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.sd-portrait-toggle.compact .btn {
+  padding: 1px 6px;
+  font-size: 9.5px;
+}
+
+.sd-identity-row.has-headshot .sd-identity-left {
+  display: grid;
+  grid-template-columns: 108px minmax(0, 1fr);
+  gap: 10px;
+  align-items: start;
+  width: 100%;
+}
+
+.sd-identity-meta {
+  min-width: 0;
+  overflow: hidden;
+}
+
+.sd-headshot-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  width: 108px;
+  flex-shrink: 0;
+}
+
+.sd-arch-click-btn {
+  background: transparent;
+  border: none;
+  padding: 0;
+  width: 104px;
+  height: 112px;
+  flex-shrink: 0;
+  cursor: zoom-in;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+[data-theme="imperial_edition"] .sd-arch-click-btn .imperial-portrait-arch-wrap {
+  width: 104px;
+  height: 112px;
+}
+
+.sd-arch-click-btn:disabled {
+  cursor: default;
+}
+
+.sd-headshot-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+/* Click-to-Enlarge Lightbox Modal */
+.sd-lightbox-backdrop {
+  z-index: 220;
+}
+
+.sd-lightbox-panel {
+  width: min(92vw, 660px);
+  max-height: 92vh;
+  display: flex;
+  flex-direction: column;
+}
+
+.sd-lightbox-body {
+  padding: 12px 16px 14px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  overflow: hidden;
+}
+
+.sd-lightbox-img {
+  max-width: 100%;
+  max-height: 74vh;
+  width: auto;
+  height: auto;
+  object-fit: contain;
+  border-radius: 6px;
+  border: 1px solid rgba(229, 193, 113, 0.55);
+  box-shadow: 0 10px 32px rgba(0, 0, 0, 0.78);
+}
+
+.sd-lightbox-caption {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+  font-size: 11px;
+  color: var(--text-secondary);
+}

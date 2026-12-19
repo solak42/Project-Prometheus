@@ -1,0 +1,33 @@
+{
+  "label": "baseline",
+  "results": [
+    {
+      "size": "64x64",
+      "tiles": 4096,
+      "citizens": 200,
+      "gen_s": 0.42,
+      "create_db_s": 0.591,
+      "avg_tick_ms": 85.84,
+      "tps": 11.6,
+      "save_s": 0.162,
+      "load_s": 0.268,
+      "db_mb": 2.53,
+      "peak_python_mb": 55.19,
+      "world_hash": "4443fac8deefacbf"
+    },
+    {
+      "size": "128x128",
+      "tiles": 16384,
+      "gen_s": 1.602,
+      "gen_peak_mb": 52.38,
+      "note": "Baseline create_world does not yet accept width/height > 64"
+    },
+    {
+      "size": "256x256",
+      "tiles": 65536,
+      "gen_s": 6.507,
+      "gen_peak_mb": 210.44,
+      "note": "Baseline create_world does not yet accept width/height > 64"
+    }
+  ]
+}

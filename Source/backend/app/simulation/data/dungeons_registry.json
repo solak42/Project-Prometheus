@@ -1,0 +1,126 @@
+{
+  "version": "0.8.0",
+  "name": "The Celestial Labyrinth",
+  "floors": [
+    {
+      "floor_number": 1,
+      "name": "The Verdant Threshold",
+      "theme_elements": ["nature", "water"],
+      "threat_rank": "D",
+      "environmental_effect": "Spore-mist canopy increases stamina exertion slightly (+10%).",
+      "minor_species": ["aether_slime", "thornback_direwolf"],
+      "minor_count": 3,
+      "cache_resources": { "minerals": 3, "mana_core": 1 },
+      "guardian": {
+        "id": "sylvan_briarwarden",
+        "name": "Sylvan Briarwarden",
+        "threat_rank": "D",
+        "level": 7,
+        "health": 155.0,
+        "mana": 50.0,
+        "attack": 22.0,
+        "defense": 16.0,
+        "magic_power": 18.0,
+        "agility": 14.0,
+        "elemental_affinity": "nature",
+        "abilities": ["briar_lash", "root_bastion"]
+      }
+    },
+    {
+      "floor_number": 2,
+      "name": "The Hollow Depths",
+      "theme_elements": ["earth", "ice"],
+      "threat_rank": "C",
+      "environmental_effect": "Damp subterranean chill drains warmth and stamina.",
+      "minor_species": ["runestone_construct", "aether_slime"],
+      "minor_count": 3,
+      "cache_resources": { "ore": 4, "chitin_plate": 2, "mana_core": 1 },
+      "guardian": {
+        "id": "abyssal_stoneback",
+        "name": "Abyssal Stoneback",
+        "threat_rank": "C",
+        "level": 11,
+        "health": 240.0,
+        "mana": 75.0,
+        "attack": 30.0,
+        "defense": 28.0,
+        "magic_power": 22.0,
+        "agility": 11.0,
+        "elemental_affinity": "earth",
+        "abilities": ["seismic_crush", "crystal_carapace"]
+      }
+    },
+    {
+      "floor_number": 3,
+      "name": "The Forsaken Sanctum",
+      "theme_elements": ["shadow", "fire"],
+      "threat_rank": "B",
+      "environmental_effect": "Ash-choked vaults amplify shadow and thermal pressure.",
+      "minor_species": ["ruin_wraith", "cinder_elemental"],
+      "minor_count": 4,
+      "cache_resources": { "mana_core": 2, "aether_shard": 2 },
+      "guardian": {
+        "id": "archon_of_ash",
+        "name": "Archon of Ash",
+        "threat_rank": "B",
+        "level": 15,
+        "health": 340.0,
+        "mana": 140.0,
+        "attack": 36.0,
+        "defense": 30.0,
+        "magic_power": 42.0,
+        "agility": 18.0,
+        "elemental_affinity": "shadow",
+        "abilities": ["cinder_shroud", "umbral_judgment"]
+      }
+    },
+    {
+      "floor_number": 4,
+      "name": "The Astral Rift",
+      "theme_elements": ["wind", "lightning"],
+      "threat_rank": "A",
+      "environmental_effect": "Fractured leyline arcs elevate mana fatigue during prolonged delves.",
+      "minor_species": ["gale_wyvern", "ember_drake"],
+      "minor_count": 4,
+      "cache_resources": { "monster_hide": 3, "aether_shard": 3, "mana_core": 2 },
+      "guardian": {
+        "id": "riftweaver_tempest",
+        "name": "Riftweaver Tempest",
+        "threat_rank": "A",
+        "level": 20,
+        "health": 480.0,
+        "mana": 200.0,
+        "attack": 48.0,
+        "defense": 38.0,
+        "magic_power": 54.0,
+        "agility": 24.0,
+        "elemental_affinity": "lightning",
+        "abilities": ["astral_fulmination", "gale_vortex"]
+      }
+    },
+    {
+      "floor_number": 5,
+      "name": "The Sovereign's Gate",
+      "theme_elements": ["arcane", "light"],
+      "threat_rank": "S",
+      "environmental_effect": "Crystalline leyline summit resonant with primordial arcane energy.",
+      "minor_species": ["ember_drake", "ruin_wraith"],
+      "minor_count": 3,
+      "cache_resources": { "aether_shard": 5, "mana_core": 4, "chitin_plate": 3 },
+      "guardian": {
+        "id": "crowned_aether_sovereign",
+        "name": "The Crowned Aether Sovereign",
+        "threat_rank": "S",
+        "level": 26,
+        "health": 720.0,
+        "mana": 300.0,
+        "attack": 62.0,
+        "defense": 52.0,
+        "magic_power": 68.0,
+        "agility": 22.0,
+        "elemental_affinity": "arcane",
+        "abilities": ["sovereign_decree", "radiant_singularity", "celestial_aegis"]
+      }
+    }
+  ]
+}

@@ -1,0 +1,258 @@
+{
+  "year_0": {
+    "checkpoint": "Year 0 (Founders)",
+    "tick": 0,
+    "year": 1,
+    "living_total": 120,
+    "deceased_total": 0,
+    "births_total": 0,
+    "old_age_deaths_total": 0,
+    "other_deaths_total": 0,
+    "active_partnerships_same_species": 0,
+    "active_partnerships_cross_species": 0,
+    "widowed_repartnered_living": 0,
+    "max_generation": 1,
+    "species_living": {
+      "beastfolk": 20,
+      "demon": 20,
+      "dragonkin": 20,
+      "dwarf": 20,
+      "elf": 20,
+      "human": 20
+    },
+    "species_births": {},
+    "species_old_age_deaths": {},
+    "species_other_deaths": {},
+    "fertile_adults_living": {
+      "beastfolk": 20,
+      "demon": 20,
+      "dragonkin": 20,
+      "dwarf": 20,
+      "elf": 20,
+      "human": 20
+    },
+    "ancestry_living": {},
+    "ancestry_total_born": {}
+  },
+  "year_25": {
+    "checkpoint": "year_25",
+    "tick": 9000,
+    "year": 26,
+    "living_total": 165,
+    "deceased_total": 25,
+    "births_total": 70,
+    "old_age_deaths_total": 0,
+    "other_deaths_total": 25,
+    "active_partnerships_same_species": 9,
+    "active_partnerships_cross_species": 17,
+    "widowed_repartnered_living": 2,
+    "max_generation": 3,
+    "species_living": {
+      "beastfolk": 32,
+      "demon": 24,
+      "dragonkin": 21,
+      "dwarf": 23,
+      "elf": 28,
+      "human": 37
+    },
+    "species_births": {
+      "beastfolk": 17,
+      "demon": 6,
+      "dragonkin": 6,
+      "dwarf": 6,
+      "elf": 10,
+      "human": 25
+    },
+    "species_old_age_deaths": {},
+    "species_other_deaths": {
+      "beastfolk": 5,
+      "demon": 2,
+      "dragonkin": 5,
+      "dwarf": 3,
+      "elf": 2,
+      "human": 8
+    },
+    "fertile_adults_living": {
+      "beastfolk": 24,
+      "demon": 19,
+      "dragonkin": 15,
+      "dwarf": 17,
+      "elf": 19,
+      "human": 15
+    },
+    "ancestry_living": {
+      "Draconic-Demon": 5,
+      "Half-Beastfolk": 13,
+      "Half-Dragonkin": 7,
+      "Half-Dwarf": 7,
+      "Half-Elf": 2,
+      "Mixed (Half-Beastfolk)": 2,
+      "Sylvan-Beastfolk": 11
+    },
+    "ancestry_total_born": {
+      "Draconic-Demon": 5,
+      "Half-Beastfolk": 14,
+      "Half-Demon": 1,
+      "Half-Dragonkin": 8,
+      "Half-Dwarf": 7,
+      "Half-Elf": 2,
+      "Mixed (Half-Beastfolk)": 2,
+      "Sylvan-Beastfolk": 12
+    }
+  },
+  "year_50": {
+    "checkpoint": "year_50",
+    "tick": 18000,
+    "year": 51,
+    "living_total": 198,
+    "deceased_total": 49,
+    "births_total": 127,
+    "old_age_deaths_total": 8,
+    "other_deaths_total": 41,
+    "active_partnerships_same_species": 14,
+    "active_partnerships_cross_species": 20,
+    "widowed_repartnered_living": 7,
+    "max_generation": 4,
+    "species_living": {
+      "beastfolk": 40,
+      "demon": 31,
+      "dragonkin": 20,
+      "dwarf": 25,
+      "elf": 35,
+      "human": 47
+    },
+    "species_births": {
+      "beastfolk": 27,
+      "demon": 14,
+      "dragonkin": 7,
+      "dwarf": 8,
+      "elf": 17,
+      "human": 54
+    },
+    "species_old_age_deaths": {
+      "human": 8
+    },
+    "species_other_deaths": {
+      "beastfolk": 7,
+      "demon": 3,
+      "dragonkin": 7,
+      "dwarf": 3,
+      "elf": 2,
+      "human": 19
+    },
+    "fertile_adults_living": {
+      "beastfolk": 21,
+      "demon": 18,
+      "dragonkin": 13,
+      "dwarf": 22,
+      "elf": 19,
+      "human": 22
+    },
+    "ancestry_living": {
+      "Draconic-Demon": 7,
+      "Half-Beastfolk": 19,
+      "Half-Dragonkin": 7,
+      "Half-Dwarf": 15,
+      "Half-Elf": 3,
+      "Mixed (Demon-Beastfolk)": 1,
+      "Mixed (Draconic-Demon)": 2,
+      "Mixed (Half-Beastfolk)": 12,
+      "Mixed (Sylvan-Beastfolk)": 1,
+      "Sylvan-Beastfolk": 20
+    },
+    "ancestry_total_born": {
+      "Draconic-Demon": 7,
+      "Half-Beastfolk": 21,
+      "Half-Demon": 1,
+      "Half-Dragonkin": 10,
+      "Half-Dwarf": 15,
+      "Half-Elf": 3,
+      "Mixed (Demon-Beastfolk)": 1,
+      "Mixed (Draconic-Demon)": 2,
+      "Mixed (Half-Beastfolk)": 19,
+      "Mixed (Sylvan-Beastfolk)": 1,
+      "Sylvan-Beastfolk": 22
+    }
+  },
+  "year_100": {
+    "checkpoint": "year_100",
+    "tick": 36000,
+    "year": 101,
+    "living_total": 252,
+    "deceased_total": 110,
+    "births_total": 242,
+    "old_age_deaths_total": 40,
+    "other_deaths_total": 70,
+    "active_partnerships_same_species": 21,
+    "active_partnerships_cross_species": 28,
+    "widowed_repartnered_living": 11,
+    "max_generation": 6,
+    "species_living": {
+      "beastfolk": 43,
+      "demon": 38,
+      "dragonkin": 27,
+      "dwarf": 28,
+      "elf": 48,
+      "human": 68
+    },
+    "species_births": {
+      "beastfolk": 58,
+      "demon": 26,
+      "dragonkin": 16,
+      "dwarf": 15,
+      "elf": 31,
+      "human": 96
+    },
+    "species_old_age_deaths": {
+      "beastfolk": 19,
+      "human": 21
+    },
+    "species_other_deaths": {
+      "beastfolk": 16,
+      "demon": 8,
+      "dragonkin": 9,
+      "dwarf": 7,
+      "elf": 3,
+      "human": 27
+    },
+    "fertile_adults_living": {
+      "beastfolk": 20,
+      "demon": 19,
+      "dragonkin": 19,
+      "dwarf": 21,
+      "elf": 28,
+      "human": 22
+    },
+    "ancestry_living": {
+      "Draconic-Demon": 15,
+      "Half-Beastfolk": 12,
+      "Half-Demon": 1,
+      "Half-Dragonkin": 13,
+      "Half-Dwarf": 37,
+      "Half-Elf": 6,
+      "Mixed (Beastfolk-Dragonkin)": 1,
+      "Mixed (Demon-Beastfolk)": 1,
+      "Mixed (Draconic-Demon)": 3,
+      "Mixed (Half-Beastfolk)": 19,
+      "Mixed (Half-Dragonkin)": 1,
+      "Mixed (Sylvan-Beastfolk)": 3,
+      "Sylvan-Beastfolk": 48
+    },
+    "ancestry_total_born": {
+      "Draconic-Demon": 15,
+      "Half-Beastfolk": 22,
+      "Half-Demon": 2,
+      "Half-Dragonkin": 18,
+      "Half-Dwarf": 42,
+      "Half-Elf": 6,
+      "Mixed (Beastfolk-Dragonkin)": 1,
+      "Mixed (Demon-Beastfolk)": 2,
+      "Mixed (Draconic-Demon)": 3,
+      "Mixed (Half-Beastfolk)": 29,
+      "Mixed (Half-Dragonkin)": 1,
+      "Mixed (Sylvan-Beastfolk)": 3,
+      "Sylvan-Beastfolk": 58
+    }
+  },
+  "elapsed_sec": 1342.52
+}

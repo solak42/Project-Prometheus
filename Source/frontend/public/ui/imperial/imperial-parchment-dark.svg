@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="160" height="160" viewBox="0 0 160 160">
+  <defs>
+    <radialGradient id="parchA" cx="30%" cy="20%" r="55%">
+      <stop offset="0%" stop-color="#35291e" stop-opacity="0.34"/>
+      <stop offset="100%" stop-color="#171310" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="parchB" cx="80%" cy="85%" r="50%">
+      <stop offset="0%" stop-color="#2b2117" stop-opacity="0.3"/>
+      <stop offset="100%" stop-color="#171310" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="160" height="160" fill="#171310"/>
+  <rect width="160" height="160" fill="url(#parchA)"/>
+  <rect width="160" height="160" fill="url(#parchB)"/>
+  <!-- Fine woven vellum cross-hatching -->
+  <path d="M0 16 H160 M0 48 H160 M0 80 H160 M0 112 H160 M0 144 H160" stroke="#e4c890" stroke-opacity="0.025" stroke-width="0.8"/>
+  <path d="M20 0 V160 M60 0 V160 M100 0 V160 M140 0 V160" stroke="#e4c890" stroke-opacity="0.02" stroke-width="0.8"/>
+  <!-- Subtle warm leather dimples -->
+  <g fill="#f0d8a8" fill-opacity="0.032">
+    <circle cx="28" cy="34" r="1.1"/>
+    <circle cx="88" cy="18" r="0.9"/>
+    <circle cx="136" cy="52" r="1"/>
+    <circle cx="44" cy="96" r="1"/>
+    <circle cx="112" cy="108" r="0.9"/>
+    <circle cx="72" cy="142" r="1.1"/>
+  </g>
+</svg>

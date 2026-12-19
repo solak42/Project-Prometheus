@@ -1,0 +1,150 @@
+{
+  "version": "0.8.0",
+  "max_enchantments_per_item": 1,
+  "enchantments": [
+    {
+      "id": "warmth_ward",
+      "name": "Warmth Ward",
+      "discipline": "fire",
+      "allowed_slots": ["clothing", "armor"],
+      "materials": { "minerals": 2, "woven_cloth": 1 },
+      "mana_cost": 26.0,
+      "min_enchanting_rank": "F",
+      "bonuses": { "cold_mitigation_bonus": 0.18 },
+      "value_copper_bonus": 85,
+      "description": "Woven thermal rune providing +18% cold exposure mitigation."
+    },
+    {
+      "id": "frost_ward",
+      "name": "Frost Ward",
+      "discipline": "ice",
+      "allowed_slots": ["clothing", "boots"],
+      "materials": { "minerals": 2, "woven_cloth": 1 },
+      "mana_cost": 26.0,
+      "min_enchanting_rank": "F",
+      "bonuses": { "heat_mitigation_bonus": 0.18 },
+      "value_copper_bonus": 85,
+      "description": "Cooling rune shielding against desert arid_heat (+18% heat mitigation)."
+    },
+    {
+      "id": "sure_haft",
+      "name": "Sure Haft",
+      "discipline": "earth",
+      "allowed_slots": ["tool"],
+      "materials": { "minerals": 2, "metal_ingot": 1 },
+      "mana_cost": 28.0,
+      "min_enchanting_rank": "E",
+      "bonuses": { "timber_yield_bonus": 0.15, "mining_yield_bonus": 0.15 },
+      "value_copper_bonus": 110,
+      "description": "Earth-attuned tool balance granting +15% timber and mining yield."
+    },
+    {
+      "id": "enduring_seal",
+      "name": "Enduring Seal",
+      "discipline": "arcane",
+      "allowed_slots": ["tool", "clothing", "boots", "accessory", "weapon", "shield", "armor"],
+      "materials": { "minerals": 2, "stone": 1 },
+      "mana_cost": 24.0,
+      "min_enchanting_rank": "F",
+      "bonuses": { "wear_reduction": 0.35 },
+      "value_copper_bonus": 90,
+      "description": "Stabilizing arcane seal cutting equipment durability wear by 35%."
+    },
+    {
+      "id": "aether_reservoir",
+      "name": "Aether Reservoir",
+      "discipline": "arcane",
+      "allowed_slots": ["accessory"],
+      "materials": { "minerals": 3, "metal_ingot": 1 },
+      "mana_cost": 32.0,
+      "min_enchanting_rank": "D",
+      "bonuses": { "max_mana_bonus": 12.0, "mana_recovery_bonus": 0.12 },
+      "value_copper_bonus": 140,
+      "description": "Crystalline focus expanding personal mana reserve (+12 MP) and recovery (+12%)."
+    },
+    {
+      "id": "rime_satchel",
+      "name": "Rime-Lined Satchel",
+      "discipline": "ice",
+      "allowed_slots": ["accessory"],
+      "materials": { "minerals": 2, "woven_cloth": 1 },
+      "mana_cost": 26.0,
+      "min_enchanting_rank": "E",
+      "bonuses": { "carry_capacity_bonus": 2.0, "ration_preservation": 0.25 },
+      "value_copper_bonus": 95,
+      "description": "Chilled pack lining adding +2 carry slots and slowing carried ration decay."
+    },
+    {
+      "id": "windstrider_rune",
+      "name": "Windstrider Rune",
+      "discipline": "wind",
+      "allowed_slots": ["boots"],
+      "materials": { "minerals": 2, "woven_cloth": 1 },
+      "mana_cost": 28.0,
+      "min_enchanting_rank": "E",
+      "bonuses": { "travel_stamina_reduction": 0.18 },
+      "value_copper_bonus": 105,
+      "description": "Lightweight air-current sigil cutting overland travel stamina cost by 18%."
+    },
+    {
+      "id": "keen_edge",
+      "name": "Keen Edge",
+      "discipline": "earth",
+      "allowed_slots": ["weapon"],
+      "materials": { "minerals": 2, "metal_ingot": 1 },
+      "mana_cost": 30.0,
+      "min_enchanting_rank": "E",
+      "bonuses": { "attack_rating_bonus": 5.0 },
+      "value_copper_bonus": 135,
+      "description": "Molecular edge honing adding +5 combat attack rating to forged weapons."
+    },
+    {
+      "id": "ember_brand",
+      "name": "Ember Brand",
+      "discipline": "fire",
+      "allowed_slots": ["weapon"],
+      "materials": { "minerals": 2, "mana_core": 1 },
+      "mana_cost": 36.0,
+      "min_enchanting_rank": "D",
+      "bonuses": { "attack_rating_bonus": 7.0, "spell_power_bonus": 4.0 },
+      "value_copper_bonus": 185,
+      "description": "Binds controlled thermal runes to a blade or bow (+7 attack, +4 elemental fire power)."
+    },
+    {
+      "id": "aegis_ward",
+      "name": "Aegis Ward",
+      "discipline": "light",
+      "allowed_slots": ["shield", "armor"],
+      "materials": { "minerals": 2, "mana_core": 1 },
+      "mana_cost": 34.0,
+      "min_enchanting_rank": "D",
+      "bonuses": { "defense_rating_bonus": 6.5 },
+      "value_copper_bonus": 175,
+      "description": "Luminous deflection rune adding +6.5 combat defense rating to shields and armor."
+    },
+    {
+      "id": "gale_stride",
+      "name": "Gale Stride",
+      "discipline": "wind",
+      "allowed_slots": ["boots", "clothing"],
+      "materials": { "minerals": 2, "leather": 1 },
+      "mana_cost": 30.0,
+      "min_enchanting_rank": "E",
+      "bonuses": { "evasion_bonus": 0.12, "travel_stamina_reduction": 0.12 },
+      "value_copper_bonus": 140,
+      "description": "Air-draft sigil boosting combat evasion (+12%) and retreat agility."
+    },
+    {
+      "id": "spellweaver_sigil",
+      "name": "Spellweaver Sigil",
+      "discipline": "arcane",
+      "allowed_slots": ["weapon", "accessory"],
+      "materials": { "aether_shard": 1, "minerals": 2 },
+      "mana_cost": 40.0,
+      "min_enchanting_rank": "C",
+      "bonuses": { "spell_power_bonus": 8.0, "max_mana_bonus": 10.0 },
+      "value_copper_bonus": 220,
+      "description": "High-resonance arcane focus amplifying combat spell power (+8) and mana capacity (+10)."
+    }
+  ]
+}

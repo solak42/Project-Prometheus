@@ -1,0 +1,185 @@
+{
+  "version": "0.7.0",
+  "titles": [
+    {
+      "id": "first_generation",
+      "name": "First Generation",
+      "description": "One of the original souls awakened at the dawn of inhabited history."
+    },
+    {
+      "id": "firstborn",
+      "name": "Firstborn",
+      "description": "The very first child born naturally within the world."
+    },
+    {
+      "id": "family_founder",
+      "name": "Family Founder",
+      "description": "Established a lasting family lineage and welcomed new life."
+    },
+    {
+      "id": "veteran_forager",
+      "name": "Veteran Forager",
+      "description": "Achieved Rank C (Competent) mastery in Foraging."
+    },
+    {
+      "id": "seasoned_explorer",
+      "name": "Seasoned Explorer",
+      "description": "Achieved Rank C (Competent) mastery in Exploration."
+    },
+    {
+      "id": "survivor",
+      "name": "Survivor",
+      "description": "Achieved Rank C (Competent) mastery in Survival through genuine hardship."
+    },
+    {
+      "id": "dedicated_mentor",
+      "name": "Dedicated Mentor",
+      "description": "Completed at least 10 mentorship sessions guiding other souls."
+    },
+    {
+      "id": "settlement_founder",
+      "name": "Settlement Founder",
+      "description": "Helped establish a permanent settlement community from the frontier."
+    },
+    {
+      "id": "master_builder",
+      "name": "Master Builder",
+      "description": "Achieved Rank C (Competent) mastery in Construction."
+    },
+    {
+      "id": "harvest_keeper",
+      "name": "Harvest Keeper",
+      "description": "Achieved Rank C (Competent) mastery in Farming."
+    },
+    {
+      "id": "civic_leader",
+      "name": "Civic Leader",
+      "description": "Earned the trust and mandate of a community to lead settlement governance."
+    },
+    {
+      "id": "guild_founder",
+      "name": "Guild Founder",
+      "description": "Chartered an autonomous association of skilled citizens."
+    },
+    {
+      "id": "master_crafter",
+      "name": "Master Crafter",
+      "description": "Crafted a Rare-grade item through genuine workshop mastery."
+    },
+    {
+      "id": "masterwork_artisan",
+      "name": "Masterwork Artisan",
+      "description": "Produced an Epic-grade masterwork recorded in settlement chronicles."
+    },
+    {
+      "id": "forgemaster",
+      "name": "Forgemaster",
+      "description": "Achieved Rank C (Competent) mastery in Smithing."
+    },
+    {
+      "id": "caravan_pioneer",
+      "name": "Caravan Pioneer",
+      "description": "Completed a physical trade journey establishing a new inter-settlement route."
+    },
+    {
+      "id": "prosperous_merchant",
+      "name": "Prosperous Merchant",
+      "description": "Achieved Rank C (Competent) mastery in Trading through active commerce."
+    },
+    {
+      "id": "guild_patron",
+      "name": "Guild Patron",
+      "description": "Contributed meaningful funds or materials to strengthen an autonomous guild."
+    },
+    {
+      "id": "arcane_awakened",
+      "name": "Arcane Awakened",
+      "description": "Organically awakened to sense and channel ambient planetary mana."
+    },
+    {
+      "id": "spell_discoverer",
+      "name": "Spell Discoverer",
+      "description": "Formulated an original practical spell through study and experimentation."
+    },
+    {
+      "id": "master_enchanter",
+      "name": "Master Enchanter",
+      "description": "Bound a functional enchantment into crafted equipment with full provenance."
+    },
+    {
+      "id": "archmage",
+      "name": "Archmage",
+      "description": "Achieved Rank A (Master) proficiency in an elemental or arcane discipline."
+    },
+    {
+      "id": "unique_soul",
+      "name": "Unique Soul",
+      "description": "Manifested a rare Unique Skill through documented exceptional achievements."
+    },
+    {
+      "id": "tech_pioneer",
+      "name": "Tech Pioneer",
+      "description": "Led a settlement research breakthrough unlocking a new technology."
+    },
+    {
+      "id": "magitech_artificer",
+      "name": "Magitech Artificer",
+      "description": "Engineered a functional mana-powered civic installation."
+    },
+    {
+      "id": "artifact_forger",
+      "name": "Artifact Forger",
+      "description": "Created or sanctified a Legendary-grade historical artifact."
+    },
+    {
+      "id": "registered_adventurer",
+      "name": "Guild Adventurer",
+      "description": "Registered with an Adventurer Guild and completed verified frontier contracts."
+    },
+    {
+      "id": "monster_slayer",
+      "name": "Monster Slayer",
+      "description": "Overcame dangerous wild monsters in verified combat encounters."
+    },
+    {
+      "id": "labyrinth_discoverer",
+      "name": "Labyrinth Finder",
+      "description": "Discovered the hidden entrance to The Celestial Labyrinth."
+    },
+    {
+      "id": "floor_conqueror",
+      "name": "Floor Conqueror",
+      "description": "Helped defeat a Floor Guardian of The Celestial Labyrinth."
+    },
+    {
+      "id": "guardian_vanquisher",
+      "name": "Guardian Vanquisher",
+      "description": "Triumphed over an Ancient Ley Guardian or deep Labyrinth Guardian."
+    },
+    {
+      "id": "sovereign_slayer",
+      "name": "Sovereign's Challenger",
+      "description": "Vanquished The Crowned Aether Sovereign atop Floor 5 of The Celestial Labyrinth."
+    },
+    {
+      "id": "divine_bearer",
+      "name": "Bearer of a Divine Relic",
+      "description": "Wielded a Mythic artifact whose decisive contribution ascended it to Divine rarity."
+    },
+    {
+      "id": "veteran_mentor",
+      "name": "Retired Veteran",
+      "description": "Stepped back from active adventuring to mentor the next generation."
+    },
+    {
+      "id": "beyond_the_veil",
+      "name": "Soul Beyond the Veil",
+      "description": "Arrived from another realm as a summoned, reincarnated, or transmigrated soul."
+    },
+    {
+      "id": "veil_chronicler",
+      "name": "Witness of Two Worlds",
+      "description": "An Otherworlder who endured over twenty years and left documented deeds in the world's chronicle."
+    }
+  ]
+}

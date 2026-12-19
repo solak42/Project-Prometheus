@@ -1,0 +1,178 @@
+{
+  "backgrounds": [
+    {
+      "id": "civil_surveyor",
+      "name": "Civil Surveyor",
+      "former_realm_label": "Industrial Metropolis",
+      "summary": "Trained in structural grading, drainage channels, and load-bearing foundations.",
+      "aptitude_nudges": { "crafting": 0.12, "learning": 0.08 },
+      "domain_focus": ["construction", "masonry", "carpentry"],
+      "memories": [
+        "Recalls blueprints drawn on crisp graph paper beneath fluorescent lamps.",
+        "Remembers measuring bridge tolerances and river embankments in driving rain.",
+        "Retains intuitive sketches of stone arches, cisterns, and stepped foundations."
+      ]
+    },
+    {
+      "id": "botanical_agronomist",
+      "name": "Botanical Agronomist",
+      "former_realm_label": "Temperate Valley Research Station",
+      "summary": "Studied crop rotation, soil fertility, seed selection, and seasonal irrigation.",
+      "aptitude_nudges": { "survival": 0.12, "learning": 0.08 },
+      "domain_focus": ["farming", "foraging", "herbalism"],
+      "memories": [
+        "Remembers glass greenhouses smelling of wet loam and labeled seed trays.",
+        "Recalls charting frost dates and soil moisture across multi-year harvests.",
+        "Carries fragments of botanical diagrams comparing hardy grains and medicinal roots."
+      ]
+    },
+    {
+      "id": "field_medic",
+      "name": "Field Medic",
+      "former_realm_label": "Emergency Triage Ward",
+      "summary": "Practiced wound stabilization, clean bandaging, fever care, and calm triage.",
+      "aptitude_nudges": { "survival": 0.10, "social": 0.10 },
+      "domain_focus": ["healing", "herbalism"],
+      "memories": [
+        "Remembers the steady rhythm of triage checklists and antiseptic linen.",
+        "Recalls stabilizing injured travelers through long sleepless nights.",
+        "Retains a disciplined instinct for clean water, splints, and herbal poultices."
+      ]
+    },
+    {
+      "id": "materials_metallurgist",
+      "name": "Materials Metallurgist",
+      "former_realm_label": "Foundry & Alloy Laboratory",
+      "summary": "Analyzed ore smelting temperatures, slag separation, quenching, and blade tempering.",
+      "aptitude_nudges": { "crafting": 0.14, "learning": 0.06 },
+      "domain_focus": ["smelting", "smithing", "mining"],
+      "memories": [
+        "Recalls the orange glow of induction crucibles and crystalline grain micrographs.",
+        "Remembers testing carbon ratios and water-versus-oil quenching bends.",
+        "Carries vivid impressions of bellows airflow and refractory furnace linings."
+      ]
+    },
+    {
+      "id": "logistics_archivist",
+      "name": "Logistics Archivist",
+      "former_realm_label": "Port Authority & Civic Archive",
+      "summary": "Managed supply manifests, regional trade ledgers, storage inventories, and civic records.",
+      "aptitude_nudges": { "social": 0.11, "learning": 0.09 },
+      "domain_focus": ["trading", "governance", "research"],
+      "memories": [
+        "Remembers columns of balanced cargo manifests and wax-sealed customs books.",
+        "Recalls coordinating grain shipments before winter storms closed mountain passes.",
+        "Retains a habit of auditing scarcity, routes, and storage reserves."
+      ]
+    },
+    {
+      "id": "martial_instructor",
+      "name": "Martial Instructor",
+      "former_realm_label": "Athletics & Conditioning Hall",
+      "summary": "Coached footwork, balance, sparring safety, and endurance conditioning.",
+      "aptitude_nudges": { "physical": 0.12, "survival": 0.08 },
+      "domain_focus": ["swordsmanship", "spearmanship", "evasion", "shieldcraft"],
+      "memories": [
+        "Recalls wooden practice floors, rhythmic footwork drills, and breath control.",
+        "Remembers teaching novices to preserve stamina and withdraw before collapse.",
+        "Retains muscle-memory impressions of balanced guards and clean spacing."
+      ]
+    },
+    {
+      "id": "theoretical_physicist",
+      "name": "Theoretical Physicist",
+      "former_realm_label": "University Observatory",
+      "summary": "Investigated wave resonance, thermodynamics, and conservation laws.",
+      "aptitude_nudges": { "magical": 0.11, "learning": 0.11 },
+      "domain_focus": ["mana_control", "research", "enchanting"],
+      "memories": [
+        "Recalls chalkboards covered in wave equations and conservation identities.",
+        "Remembers peering through calibration lenses at faint spectral interference lines.",
+        "Views ambient mana instinctively as a measurable field obeying natural laws."
+      ]
+    },
+    {
+      "id": "culinary_preserver",
+      "name": "Culinary Preserver",
+      "former_realm_label": "Coastal Provisioning Kitchen",
+      "summary": "Specialized in salting, drying, smoking, and stretching winter rations safely.",
+      "aptitude_nudges": { "crafting": 0.09, "survival": 0.11 },
+      "domain_focus": ["cooking", "foraging", "fishing"],
+      "memories": [
+        "Remembers cedar smoke racks, brine crocks, and meticulously sealed larders.",
+        "Recalls preparing compact travel rations built to outlast multi-week crossings.",
+        "Retains an intuitive sense for preventing spoilage in humid summers."
+      ]
+    },
+    {
+      "id": "wilderness_cartographer",
+      "name": "Wilderness Cartographer",
+      "former_realm_label": "Topographic Survey Corps",
+      "summary": "Mapped watersheds, mountain passes, freshwater springs, and seasonal trails.",
+      "aptitude_nudges": { "survival": 0.13, "physical": 0.07 },
+      "domain_focus": ["exploration", "hunting", "archery"],
+      "memories": [
+        "Recalls compass bearings, contour elevations, and ink-stained field notebooks.",
+        "Remembers reading ridge lines to predict hidden valley springs.",
+        "Carries a calm instinct for orienting in unfamiliar biomes without panic."
+      ]
+    },
+    {
+      "id": "artisan_machinist",
+      "name": "Artisan Machinist",
+      "former_realm_label": "Precision Tooling Workshop",
+      "summary": "Crafted geared assemblies, calipers, waterwheels, and durable hand tools.",
+      "aptitude_nudges": { "crafting": 0.13, "learning": 0.07 },
+      "domain_focus": ["carpentry", "smithing", "tailoring"],
+      "memories": [
+        "Remembers brass calipers, lathes, and the satisfying click of fitted joinery.",
+        "Recalls sketching water-driven bellows and simple mechanical pulleys.",
+        "Retains patience for iterative tool refinement and careful maintenance."
+      ]
+    }
+  ],
+  "traits": [
+    {
+      "id": "veil_insight",
+      "name": "Veil-Touched Insight",
+      "effect_type": "xp_gain_mult",
+      "magnitude": 0.10,
+      "description": "Cross-world conceptual framing modestly accelerates practical learning (+10% skill & XP gain)."
+    },
+    {
+      "id": "precision_craft",
+      "name": "Cross-World Craftsmanship",
+      "effect_type": "craft_quality_bonus",
+      "magnitude": 8.0,
+      "description": "Applies remembered tolerances and joinery to crafted works (+8 quality roll on real material recipes)."
+    },
+    {
+      "id": "aether_resonance",
+      "name": "Veil Aether Resonance",
+      "effect_type": "mana_recovery_mult",
+      "magnitude": 0.10,
+      "description": "Subtle resonance from crossing the Veil improves ambient mana meditation recovery (+10%)."
+    },
+    {
+      "id": "wayfarer_sense",
+      "name": "Wayfarer's Recall",
+      "effect_type": "perception_bonus",
+      "magnitude": 1.0,
+      "description": "Methodical spatial awareness widens local terrain and resource perception (+1 tile radius)."
+    },
+    {
+      "id": "triage_focus",
+      "name": "Triage Discipline",
+      "effect_type": "recovery_bonus",
+      "magnitude": 0.12,
+      "description": "Calm injury and fatigue care improves personal injury recovery speed (+12%)."
+    },
+    {
+      "id": "steadfast_will",
+      "name": "Steadfast Spirit",
+      "effect_type": "fatigue_resilience",
+      "magnitude": 0.08,
+      "description": "Endurance discipline slightly reduces routine fatigue and exposure wear (+8% resilience)."
+    }
+  ]
+}

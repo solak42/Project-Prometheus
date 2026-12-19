@@ -1,0 +1,104 @@
+{
+  "version": "0.8.0",
+  "quests": [
+    {
+      "id": "resource_gathering",
+      "name": "Frontier Supply Contract",
+      "base_rank": "F",
+      "base_reward_copper": 35,
+      "duration_ticks": 120,
+      "fantasy_only": false,
+      "description": "Gather urgently needed timber, stone, ore, or minerals for a growing settlement."
+    },
+    {
+      "id": "exploration_mapping",
+      "name": "Frontier Survey",
+      "base_rank": "F",
+      "base_reward_copper": 40,
+      "duration_ticks": 140,
+      "fantasy_only": false,
+      "description": "Chart an unexplored wilderness sector and report terrain and freshwater sightings."
+    },
+    {
+      "id": "wildlife_cull",
+      "name": "Predator Deterrence",
+      "base_rank": "E",
+      "base_reward_copper": 55,
+      "duration_ticks": 130,
+      "fantasy_only": false,
+      "description": "Drive back aggressive wild predators encroaching on pastures and trade trails."
+    },
+    {
+      "id": "caravan_escort",
+      "name": "Caravan Escort",
+      "base_rank": "E",
+      "base_reward_copper": 65,
+      "duration_ticks": 150,
+      "fantasy_only": false,
+      "description": "Guard an active merchant route passing through high-threat frontier territory."
+    },
+    {
+      "id": "missing_traveler",
+      "name": "Stranded Traveler Rescue",
+      "base_rank": "E",
+      "base_reward_copper": 50,
+      "duration_ticks": 100,
+      "fantasy_only": false,
+      "description": "Locate and escort an injured or stranded citizen safely back to settlement shelter."
+    },
+    {
+      "id": "settlement_defense",
+      "name": "Perimeter Defense",
+      "base_rank": "D",
+      "base_reward_copper": 85,
+      "duration_ticks": 110,
+      "fantasy_only": true,
+      "description": "Repel a roaming fantasy monster threatening a settlement perimeter."
+    },
+    {
+      "id": "monster_hunt",
+      "name": "Monster Subjugation",
+      "base_rank": "D",
+      "base_reward_copper": 110,
+      "duration_ticks": 160,
+      "fantasy_only": true,
+      "description": "Track and defeat a territorial monster threatening trade corridors or frontier mines."
+    },
+    {
+      "id": "research_aid",
+      "name": "Arcane Specimen Retrieval",
+      "base_rank": "C",
+      "base_reward_copper": 120,
+      "duration_ticks": 160,
+      "fantasy_only": false,
+      "description": "Recover rare minerals or arcane specimens to accelerate a settlement research project."
+    },
+    {
+      "id": "artifact_recovery",
+      "name": "Heirloom Recovery",
+      "base_rank": "C",
+      "base_reward_copper": 95,
+      "duration_ticks": 150,
+      "fantasy_only": false,
+      "description": "Recover an unclaimed heirloom or estate from a distant frontier sector."
+    },
+    {
+      "id": "dungeon_delve",
+      "name": "Labyrinth Expedition",
+      "base_rank": "C",
+      "base_reward_copper": 160,
+      "duration_ticks": 220,
+      "fantasy_only": true,
+      "description": "Map chambers and challenge the Floor Guardian within The Celestial Labyrinth."
+    },
+    {
+      "id": "expedition_recovery",
+      "name": "Expedition Estate Recovery",
+      "base_rank": "D",
+      "base_reward_copper": 70,
+      "duration_ticks": 180,
+      "fantasy_only": false,
+      "description": "Travel physically to a fallen expedition site to recover its preserved copper and materials."
+    }
+  ]
+}

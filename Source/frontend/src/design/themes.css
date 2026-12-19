@@ -1,0 +1,289 @@
+/* ==========================================================================
+   PROJECT PROMETHEUS v1.0.1 — System Awakening Design Tokens & 5 Offline Themes
+   Original understated fantasy MMORPG observation terminal aesthetic.
+   Zero external fonts, zero external assets, WCAG AA contrast compliant.
+   ========================================================================== */
+
+:root {
+  color-scheme: dark;
+  --font-scale: 1;
+  --panel-opacity: 0.90;
+  --transition-ms: 140ms;
+  --density-pad: 10px;
+  --density-gap: 8px;
+
+  /* Default: Theme 1 — System Awakening (Midnight navy, translucent charcoal, cyan & silver) */
+  --bg-abyss: #070b13;
+  --bg-panel: #0d1422;
+  --bg-elevated: #121c2e;
+  --bg-input: #09101c;
+  --surface-glass: rgba(13, 20, 34, var(--panel-opacity));
+  --surface-bar: rgba(9, 14, 24, 0.96);
+  --surface-rail: rgba(8, 13, 22, 0.96);
+
+  --border-subtle: rgba(148, 163, 184, 0.18);
+  --border-silver: rgba(203, 213, 225, 0.28);
+  --border-bright: rgba(56, 189, 248, 0.48);
+
+  --text-primary: #f1f5f9;
+  --text-secondary: #cbd5e1;
+  --text-muted: #94a3b8;
+
+  --cyan: #38bdf8;
+  --cyan-dim: rgba(56, 189, 248, 0.14);
+  --silver: #cbd5e1;
+  --violet: #a78bfa;
+  --violet-dim: rgba(167, 139, 250, 0.14);
+  --gold: #eab308;
+  --gold-dim: rgba(234, 179, 8, 0.14);
+  --amber: #f59e0b;
+  --amber-dim: rgba(245, 158, 11, 0.14);
+  --emerald: #34d399;
+  --danger: #f43f5e;
+  --danger-dim: rgba(244, 63, 94, 0.14);
+
+  --font-ui: "Segoe UI Variable", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --font-serif: "Palatino Linotype", "Book Antiqua", Georgia, Cambria, serif;
+  --font-mono: "Cascadia Mono", Consolas, "Courier New", monospace;
+
+  /* Semantic v1.0.1 shell tokens */
+  --bg-app: var(--bg-abyss);
+  --bg-surface: var(--bg-panel);
+  --bg-panel-solid: var(--bg-panel);
+  --bg-hover: rgba(148, 163, 184, 0.09);
+  --border-strong: var(--border-silver);
+  --border-accent: var(--border-bright);
+  --accent-cyan: var(--cyan);
+  --accent-cyan-soft: var(--cyan-dim);
+  --accent-violet: var(--violet);
+  --accent-violet-soft: var(--violet-dim);
+  --accent-gold: var(--gold);
+  --accent-gold-soft: var(--gold-dim);
+  --accent-bronze: #a88554;
+  --accent-bronze-soft: rgba(168, 133, 84, 0.16);
+  --accent-amber: var(--amber);
+  --accent-emerald: var(--emerald);
+  --accent-danger: var(--danger);
+  --glass-blur: 0px;
+  --shadow-elevated: 0 12px 28px rgba(0, 0, 0, 0.52);
+  --surface-texture: none;
+}
+
+/* Signature Theme 0 — Realm Awakening (Carved dark stone, aged bronze, antique gold & arcane cyan) */
+:root[data-theme="realm_awakening"] {
+  --bg-abyss: #0a0d14;
+  --bg-panel: #121620;
+  --bg-elevated: #181d2a;
+  --bg-input: #0e121b;
+  --bg-app: #0a0d14;
+  --bg-surface: #121620;
+  --bg-panel-solid: #151a26;
+  --bg-hover: rgba(200, 164, 100, 0.09);
+  --surface-glass: rgba(18, 22, 32, var(--panel-opacity));
+  --surface-bar: #10141e;
+  --surface-rail: #0e121b;
+
+  --border-subtle: rgba(168, 133, 84, 0.24);
+  --border-silver: rgba(196, 174, 136, 0.36);
+  --border-strong: rgba(196, 174, 136, 0.42);
+  --border-bright: rgba(216, 179, 106, 0.62);
+  --border-accent: rgba(216, 179, 106, 0.56);
+
+  --text-primary: #f2ece1;
+  --text-secondary: #c9c2b4;
+  --text-muted: #938c7f;
+
+  --cyan: #5cc8d8;
+  --cyan-dim: rgba(92, 200, 216, 0.14);
+  --silver: #c8cfd8;
+  --violet: #a58cf0;
+  --violet-dim: rgba(165, 140, 240, 0.15);
+  --gold: #d8b36a;
+  --gold-dim: rgba(216, 179, 106, 0.16);
+  --accent-bronze: #a88554;
+  --accent-bronze-soft: rgba(168, 133, 84, 0.18);
+  --amber: #e2a44b;
+  --amber-dim: rgba(226, 164, 75, 0.16);
+  --emerald: #4cc38a;
+  --danger: #df5b6c;
+  --danger-dim: rgba(223, 91, 108, 0.16);
+
+  /* Ultra-lightweight 100% offline carved-slate micro-grain (no network, no GPU blur) */
+  --surface-texture: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64' viewBox='0 0 64 64'%3E%3Cpath d='M0 32h64M32 0v64' stroke='%23c8a464' stroke-opacity='0.035' stroke-width='1'/%3E%3Ccircle cx='16' cy='16' r='0.7' fill='%23f2ece1' fill-opacity='0.04'/%3E%3Ccircle cx='48' cy='48' r='0.7' fill='%23f2ece1' fill-opacity='0.04'/%3E%3Ccircle cx='48' cy='16' r='0.6' fill='%23c8a464' fill-opacity='0.045'/%3E%3Ccircle cx='16' cy='48' r='0.6' fill='%23c8a464' fill-opacity='0.045'/%3E%3C/svg%3E");
+}
+
+/* Theme 2 — Arcane System (Obsidian, violet & silver) */
+:root[data-theme="arcane_system"] {
+  --bg-abyss: #090712;
+  --bg-panel: #131024;
+  --bg-elevated: #1b1633;
+  --bg-input: #0d0a1a;
+  --surface-glass: rgba(19, 16, 36, var(--panel-opacity));
+  --surface-bar: rgba(12, 9, 24, 0.96);
+  --surface-rail: rgba(10, 8, 20, 0.96);
+  --border-subtle: rgba(196, 181, 253, 0.18);
+  --border-silver: rgba(216, 220, 240, 0.28);
+  --border-bright: rgba(167, 139, 250, 0.55);
+  --text-primary: #f5f3ff;
+  --text-secondary: #d8dcf0;
+  --text-muted: #a5a3c2;
+  --cyan: #a78bfa;
+  --cyan-dim: rgba(167, 139, 250, 0.16);
+}
+
+/* Theme 3 — Celestial Archive (Midnight blue, ivory & gold) */
+:root[data-theme="celestial_archive"] {
+  --bg-abyss: #08101e;
+  --bg-panel: #101b30;
+  --bg-elevated: #162540;
+  --bg-input: #0b1424;
+  --surface-glass: rgba(16, 27, 48, var(--panel-opacity));
+  --surface-bar: rgba(10, 18, 34, 0.96);
+  --surface-rail: rgba(9, 16, 30, 0.96);
+  --border-subtle: rgba(234, 179, 8, 0.20);
+  --border-silver: rgba(245, 240, 225, 0.26);
+  --border-bright: rgba(234, 179, 8, 0.55);
+  --text-primary: #f8f5ec;
+  --text-secondary: #e2dccb;
+  --text-muted: #a9b2c3;
+  --cyan: #eab308;
+  --cyan-dim: rgba(234, 179, 8, 0.15);
+}
+
+/* Theme 4 — Prometheus Classic (Original scientific observation terminal) */
+:root[data-theme="prometheus_classic"] {
+  --bg-abyss: #060a10;
+  --bg-panel: #0c1422;
+  --bg-elevated: #121e33;
+  --bg-input: #080e18;
+  --surface-glass: rgba(12, 20, 34, var(--panel-opacity));
+  --surface-bar: rgba(11, 18, 29, 0.96);
+  --surface-rail: rgba(9, 14, 22, 0.96);
+  --border-subtle: rgba(148, 163, 184, 0.20);
+  --border-bright: rgba(34, 211, 238, 0.52);
+  --cyan: #22d3ee;
+  --cyan-dim: rgba(34, 211, 238, 0.15);
+}
+
+/* Theme 5 — Light System (Frosted white, pale blue & deep slate — WCAG AA+) */
+:root[data-theme="light_system"] {
+  color-scheme: light;
+  --bg-abyss: #eaf0f7;
+  --bg-panel: #ffffff;
+  --bg-elevated: #f1f5f9;
+  --bg-input: #f8fafc;
+  --surface-glass: rgba(255, 255, 255, var(--panel-opacity));
+  --surface-bar: rgba(248, 250, 252, 0.96);
+  --surface-rail: rgba(241, 245, 249, 0.96);
+  --border-subtle: rgba(15, 23, 42, 0.14);
+  --border-silver: rgba(15, 23, 42, 0.22);
+  --border-bright: rgba(2, 132, 199, 0.55);
+  --text-primary: #0f172a;
+  --text-secondary: #334155;
+  --text-muted: #475569;
+  --cyan: #0284c7;
+  --cyan-dim: rgba(2, 132, 199, 0.12);
+  --silver: #334155;
+  --violet: #6d28d9;
+  --violet-dim: rgba(109, 40, 217, 0.11);
+  --gold: #b45309;
+  --gold-dim: rgba(180, 83, 9, 0.12);
+  --amber: #b45309;
+  --amber-dim: rgba(180, 83, 9, 0.12);
+  --emerald: #047857;
+  --danger: #be123c;
+  --danger-dim: rgba(190, 18, 60, 0.11);
+}
+
+/* Density & Reduced Motion Modes */
+:root[data-density="compact"] {
+  --density-pad: 6px;
+  --density-gap: 5px;
+}
+:root[data-density="comfortable"] {
+  --density-pad: 13px;
+  --density-gap: 11px;
+}
+:root[data-reduced-motion="true"] {
+  --transition-ms: 0ms;
+}
+:root[data-reduced-motion="true"] *,
+:root[data-reduced-motion="true"] *::before,
+:root[data-reduced-motion="true"] *::after {
+  animation-duration: 0.001ms !important;
+  transition-duration: 0.001ms !important;
+}
+
+/* Font scale application */
+html {
+  font-size: calc(14px * var(--font-scale));
+}
+
+body {
+  background: var(--bg-abyss);
+  color: var(--text-primary);
+  font-family: var(--font-ui);
+}
+
+/* Accessible keyboard focus outlines & native dropdown readability everywhere */
+select {
+  color-scheme: dark;
+}
+select option,
+select optgroup {
+  background-color: var(--bg-panel-solid, #121620);
+  color: var(--text-primary, #f1f5f9);
+}
+:root[data-theme="light_system"] select {
+  color-scheme: light;
+}
+:root[data-theme="light_system"] select option,
+:root[data-theme="light_system"] select optgroup {
+  background-color: #ffffff;
+  color: #0f172a;
+}
+
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+a:focus-visible {
+  outline: 2px solid var(--cyan);
+  outline-offset: 1px;
+}
+
+/* Light theme readability overrides for hardcoded dark modal/panel classes */
+:root[data-theme="light_system"] .modal-panel,
+:root[data-theme="light_system"] .modal-card,
+:root[data-theme="light_system"] .obs-card,
+:root[data-theme="light_system"] .mgr-world-card,
+:root[data-theme="light_system"] .side-dock,
+:root[data-theme="light_system"] .panel,
+:root[data-theme="light_system"] .soul-header-card,
+:root[data-theme="light_system"] .soul-card,
+:root[data-theme="light_system"] .hud-pill-group,
+:root[data-theme="light_system"] .hud-search-wrap,
+:root[data-theme="light_system"] .legend-bar,
+:root[data-theme="light_system"] .cursor-bar {
+  background: var(--surface-glass);
+  color: var(--text-primary);
+  border-color: var(--border-subtle);
+}
+:root[data-theme="light_system"] .modal-header,
+:root[data-theme="light_system"] .modal-tabs {
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+}
+:root[data-theme="light_system"] .text-input,
+:root[data-theme="light_system"] .select-input,
+:root[data-theme="light_system"] .terminal-input,
+:root[data-theme="light_system"] .hud-search-input {
+  background: var(--bg-input);
+  color: var(--text-primary);
+  border-color: var(--border-silver);
+}
+:root[data-theme="light_system"] .brand-title,
+:root[data-theme="light_system"] .identity-value,
+:root[data-theme="light_system"] .modal-title-group h3,
+:root[data-theme="light_system"] .obs-event-msg {
+  color: var(--text-primary);
+}

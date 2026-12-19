@@ -1,0 +1,376 @@
+{
+  "version": "0.7.0",
+  "reserved_future_tiers": ["combat", "magic", "crafting", "legendary"],
+  "classes": [
+    {
+      "id": "steward",
+      "name": "Steward",
+      "min_level": 4,
+      "min_life_stage": "adulthood",
+      "required_skills": { "administration": "D", "social_interaction": "D" },
+      "min_mentorships": 0,
+      "primary_attribute": "CHA",
+      "description": "A trusted civic organizer overseeing communal reserves, housing, and settlement governance."
+    },
+    {
+      "id": "educator",
+      "name": "Educator",
+      "min_level": 4,
+      "min_life_stage": "adulthood",
+      "required_skills": { "teaching": "C", "learning": "D" },
+      "min_mentorships": 2,
+      "primary_attribute": "WIS",
+      "description": "A respected community teacher preserving intergenerational mastery in Learning Halls."
+    },
+    {
+      "id": "artisan",
+      "name": "Artisan",
+      "min_level": 4,
+      "min_life_stage": "adulthood",
+      "required_skills": { "construction": "C", "masonry": "D" },
+      "min_mentorships": 0,
+      "primary_attribute": "DEX",
+      "description": "A skilled master of timber and stonework capable of raising lasting civic halls."
+    },
+    {
+      "id": "mentor",
+      "name": "Mentor",
+      "min_level": 4,
+      "min_life_stage": "adulthood",
+      "required_skills": { "teaching": "D" },
+      "min_mentorships": 1,
+      "primary_attribute": "WIS",
+      "description": "A seasoned guide who preserves and transmits practical mastery across generations."
+    },
+    {
+      "id": "farmer",
+      "name": "Farmer",
+      "min_level": 3,
+      "min_life_stage": "adolescence",
+      "required_skills": { "farming": "D" },
+      "min_mentorships": 0,
+      "primary_attribute": "VIT",
+      "description": "A dedicated cultivator securing seasonal harvests for household and village granaries."
+    },
+    {
+      "id": "builder",
+      "name": "Builder",
+      "min_level": 3,
+      "min_life_stage": "adolescence",
+      "required_skills": { "construction": "D" },
+      "min_mentorships": 0,
+      "primary_attribute": "STR",
+      "description": "A reliable carpenter and mason raising homes, wells, storehouses, and halls."
+    },
+    {
+      "id": "scholar",
+      "name": "Scholar",
+      "min_level": 3,
+      "min_life_stage": "adolescence",
+      "required_skills": { "learning": "D", "environmental_awareness": "D" },
+      "min_mentorships": 0,
+      "primary_attribute": "INT",
+      "description": "An attentive student of planetary seasons, ecology, and accumulated knowledge."
+    },
+    {
+      "id": "pathfinder",
+      "name": "Pathfinder",
+      "min_level": 3,
+      "min_life_stage": "adolescence",
+      "required_skills": { "exploration": "D", "navigation": "D" },
+      "min_mentorships": 0,
+      "primary_attribute": "AGI",
+      "description": "A wide-ranging scout skilled at charting frontiers and navigating harsh expanses."
+    },
+    {
+      "id": "survivalist",
+      "name": "Survivalist",
+      "min_level": 3,
+      "min_life_stage": "adolescence",
+      "required_skills": { "survival": "D", "environmental_awareness": "E" },
+      "min_mentorships": 0,
+      "primary_attribute": "VIT",
+      "description": "A hardened survivor adept at enduring extreme winters, arid heat, and scarcity."
+    },
+    {
+      "id": "forager",
+      "name": "Forager",
+      "min_level": 2,
+      "min_life_stage": "adolescence",
+      "required_skills": { "foraging": "D" },
+      "min_mentorships": 0,
+      "primary_attribute": "DEX",
+      "description": "A keen-eyed harvester of wild grain, woodland forage, and seasonal bounties."
+    },
+    {
+      "id": "gatherer",
+      "name": "Gatherer",
+      "min_level": 2,
+      "min_life_stage": "adolescence",
+      "required_skills": { "resource_gathering": "D" },
+      "min_mentorships": 0,
+      "primary_attribute": "STR",
+      "description": "A diligent provider skilled in coastal fishing and securing freshwater stores."
+    },
+    {
+      "id": "wanderer",
+      "name": "Wanderer",
+      "min_level": 2,
+      "min_life_stage": "adolescence",
+      "required_skills": { "navigation": "E" },
+      "min_mentorships": 0,
+      "primary_attribute": "AGI",
+      "description": "An awakened traveler finding their own path across the living world."
+    },
+    {
+      "id": "merchant",
+      "name": "Merchant",
+      "min_level": 3,
+      "min_life_stage": "adulthood",
+      "required_skills": { "trading": "D", "social_interaction": "E" },
+      "min_mentorships": 0,
+      "primary_attribute": "CHA",
+      "description": "An enterprising trader connecting settlements through physical caravans and local markets."
+    },
+    {
+      "id": "blacksmith",
+      "name": "Blacksmith",
+      "min_level": 3,
+      "min_life_stage": "adulthood",
+      "required_skills": { "smithing": "D" },
+      "min_mentorships": 0,
+      "primary_attribute": "STR",
+      "description": "A skilled metalworker smelting ore and forging durable tools and equipment."
+    },
+    {
+      "id": "carpenter",
+      "name": "Carpenter",
+      "min_level": 3,
+      "min_life_stage": "adolescence",
+      "required_skills": { "carpentry": "D" },
+      "min_mentorships": 0,
+      "primary_attribute": "DEX",
+      "description": "A master woodworker milling planks and crafting reliable handles, tools, and frames."
+    },
+    {
+      "id": "miner",
+      "name": "Miner",
+      "min_level": 2,
+      "min_life_stage": "adolescence",
+      "required_skills": { "mining": "D" },
+      "min_mentorships": 0,
+      "primary_attribute": "STR",
+      "description": "A hardy extractor tapping mountain ore veins and desert mineral beds."
+    },
+    {
+      "id": "tailor",
+      "name": "Tailor",
+      "min_level": 3,
+      "min_life_stage": "adolescence",
+      "required_skills": { "tailoring": "D" },
+      "min_mentorships": 0,
+      "primary_attribute": "DEX",
+      "description": "A weaver of plant-fiber cloth crafting cloaks, coats, boots, and travel packs."
+    },
+    {
+      "id": "herbalist",
+      "name": "Herbalist",
+      "min_level": 3,
+      "min_life_stage": "adolescence",
+      "required_skills": { "herbalism": "D" },
+      "min_mentorships": 0,
+      "primary_attribute": "WIS",
+      "description": "A botanical apothecary preparing restorative salves from forest flora and mineral salts."
+    },
+    {
+      "id": "magitech_engineer",
+      "name": "Magitech Engineer",
+      "min_level": 5,
+      "min_life_stage": "adulthood",
+      "required_skills": { "magitech_engineering": "D", "construction": "D" },
+      "min_mentorships": 0,
+      "primary_attribute": "INT",
+      "description": "An innovative artificer coupling Mana Crystals with furnaces, lamps, and civic works."
+    },
+    {
+      "id": "arcane_scholar",
+      "name": "Arcane Scholar",
+      "min_level": 5,
+      "min_life_stage": "adulthood",
+      "required_skills": { "magic_arcane": "C", "learning": "C" },
+      "min_mentorships": 1,
+      "primary_attribute": "INT",
+      "description": "A dedicated researcher cataloging ley-field theory, spells, and academy archives."
+    },
+    {
+      "id": "magical_artisan",
+      "name": "Magical Artisan",
+      "min_level": 5,
+      "min_life_stage": "adulthood",
+      "required_skills": { "enchanting": "C", "smithing": "D" },
+      "min_mentorships": 0,
+      "primary_attribute": "DEX",
+      "description": "A rare craftsman uniting metallurgy and runic enchanting into heirloom-grade works."
+    },
+    {
+      "id": "enchanter",
+      "name": "Enchanter",
+      "min_level": 4,
+      "min_life_stage": "adulthood",
+      "required_skills": { "enchanting": "D", "magic_arcane": "D" },
+      "min_mentorships": 0,
+      "primary_attribute": "INT",
+      "description": "A specialist runewright imbuing tools, garments, and travel gear with enduring wards."
+    },
+    {
+      "id": "healer",
+      "name": "Healer",
+      "min_level": 4,
+      "min_life_stage": "adulthood",
+      "required_skills": { "magic_light": "D", "herbalism": "D" },
+      "min_mentorships": 0,
+      "primary_attribute": "WIS",
+      "description": "A compassionate practitioner pairing restorative Light magic with botanical salves."
+    },
+    {
+      "id": "druid",
+      "name": "Druid",
+      "min_level": 4,
+      "min_life_stage": "adulthood",
+      "required_skills": { "magic_nature": "C", "farming": "D" },
+      "min_mentorships": 0,
+      "primary_attribute": "WIS",
+      "description": "A steward of living ecosystems nurturing seasonal crops and depleted woodland flora."
+    },
+    {
+      "id": "elementalist",
+      "name": "Elementalist",
+      "min_level": 4,
+      "min_life_stage": "adulthood",
+      "required_skills": { "mana_control": "C" },
+      "min_mentorships": 0,
+      "primary_attribute": "INT",
+      "description": "An accomplished caster weaving elemental disciplines with disciplined mana control."
+    },
+    {
+      "id": "apprentice_mage",
+      "name": "Apprentice Mage",
+      "min_level": 2,
+      "min_life_stage": "adolescence",
+      "required_skills": { "mana_control": "E" },
+      "min_mentorships": 0,
+      "primary_attribute": "INT",
+      "description": "A newly awakened practitioner learning to sense, draw, and channel ambient mana safely."
+    },
+    {
+      "id": "hunter",
+      "name": "Hunter",
+      "min_level": 2,
+      "min_life_stage": "adolescence",
+      "required_skills": { "hunting": "E", "survival_instinct": "E" },
+      "min_mentorships": 0,
+      "primary_attribute": "DEX",
+      "description": "A wilderness tracker supplying settlements with game meat and cured hides."
+    },
+    {
+      "id": "ranger",
+      "name": "Ranger",
+      "min_level": 4,
+      "min_life_stage": "adulthood",
+      "required_skills": { "archery": "D", "hunting": "D", "evasion": "E" },
+      "min_mentorships": 0,
+      "primary_attribute": "DEX",
+      "description": "A keen-eyed frontier marksman capable of scouting dangerous monster territories."
+    },
+    {
+      "id": "militia_guard",
+      "name": "Militia Guard",
+      "min_level": 2,
+      "min_life_stage": "adulthood",
+      "required_skills": { "spearmanship": "E" },
+      "min_mentorships": 0,
+      "primary_attribute": "VIT",
+      "description": "A civic defender trained to deter predators and protect home settlements."
+    },
+    {
+      "id": "swordsman",
+      "name": "Swordsman",
+      "min_level": 4,
+      "min_life_stage": "adulthood",
+      "required_skills": { "swordsmanship": "D", "evasion": "E" },
+      "min_mentorships": 0,
+      "primary_attribute": "STR",
+      "description": "A disciplined blade fighter forged through real encounters and guild training."
+    },
+    {
+      "id": "spearman",
+      "name": "Spearman",
+      "min_level": 4,
+      "min_life_stage": "adulthood",
+      "required_skills": { "spearmanship": "D", "tactical_command": "E" },
+      "min_mentorships": 0,
+      "primary_attribute": "STR",
+      "description": "A formation polearm specialist anchoring party frontlines against charging beasts."
+    },
+    {
+      "id": "shieldbearer",
+      "name": "Shieldbearer",
+      "min_level": 4,
+      "min_life_stage": "adulthood",
+      "required_skills": { "shieldcraft": "D", "survival_instinct": "D" },
+      "min_mentorships": 0,
+      "primary_attribute": "VIT",
+      "description": "A stalwart vanguard absorbing heavy blows to keep expedition companions alive."
+    },
+    {
+      "id": "adventurer",
+      "name": "Adventurer",
+      "min_level": 3,
+      "min_life_stage": "adulthood",
+      "required_skills": { "monster_lore": "E", "evasion": "E" },
+      "min_mentorships": 0,
+      "primary_attribute": "AGI",
+      "description": "A guild-registered explorer taking frontier contracts, escorts, and dungeon delves."
+    },
+    {
+      "id": "battle_mage",
+      "name": "Battle Mage",
+      "min_level": 6,
+      "min_life_stage": "adulthood",
+      "required_skills": { "mana_control": "C", "evasion": "D", "monster_lore": "D" },
+      "min_mentorships": 0,
+      "primary_attribute": "INT",
+      "description": "An awakened caster weaving destructive elemental invocations under combat pressure."
+    },
+    {
+      "id": "spellblade",
+      "name": "Spellblade",
+      "min_level": 7,
+      "min_life_stage": "adulthood",
+      "required_skills": { "swordsmanship": "C", "mana_control": "C" },
+      "min_mentorships": 0,
+      "primary_attribute": "INT",
+      "description": "A rare martial-arcane hybrid channeling elemental power directly through steel."
+    },
+    {
+      "id": "paladin",
+      "name": "Paladin",
+      "min_level": 7,
+      "min_life_stage": "adulthood",
+      "required_skills": { "shieldcraft": "C", "magic_light": "C" },
+      "min_mentorships": 0,
+      "primary_attribute": "WIS",
+      "description": "A sworn protector combining steadfast shield defense with restorative Light magic."
+    },
+    {
+      "id": "arcane_warden",
+      "name": "Arcane Warden",
+      "min_level": 8,
+      "min_life_stage": "adulthood",
+      "required_skills": { "magic_arcane": "C", "dungeon_navigation": "C", "tactical_command": "D" },
+      "min_mentorships": 0,
+      "primary_attribute": "WIS",
+      "description": "An elite labyrinth strategist mastering arcane barriers and subterranean expeditions."
+    }
+  ]
+}

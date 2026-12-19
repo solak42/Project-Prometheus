@@ -1,0 +1,221 @@
+{
+  "isolated_aethelgard_25y": {
+    "world_name": "Aethelgard Prime",
+    "before": {
+      "tick": 32760,
+      "year": 92,
+      "living": 316,
+      "deceased": 210,
+      "births": 223,
+      "old_age_deaths": 77,
+      "other_deaths": 133,
+      "partners_same": 48,
+      "partners_cross": 0,
+      "species_living": {
+        "beastfolk": 48,
+        "demon": 53,
+        "dragonkin": 59,
+        "dwarf": 85,
+        "elf": 62,
+        "human": 9
+      },
+      "species_births": {
+        "beastfolk": 64,
+        "demon": 17,
+        "dragonkin": 27,
+        "dwarf": 59,
+        "elf": 33,
+        "human": 23
+      },
+      "ancestry_living": {},
+      "single_count": {
+        "living": 316,
+        "species_sum": 316,
+        "mixed_living": 0,
+        "single_counted_ok": true
+      }
+    },
+    "after_plus_25y": {
+      "tick": 41760,
+      "year": 117,
+      "living": 351,
+      "deceased": 261,
+      "births": 309,
+      "old_age_deaths": 93,
+      "other_deaths": 168,
+      "partners_same": 51,
+      "partners_cross": 17,
+      "species_living": {
+        "beastfolk": 38,
+        "demon": 56,
+        "dragonkin": 67,
+        "dwarf": 110,
+        "elf": 76,
+        "human": 4
+      },
+      "species_births": {
+        "beastfolk": 71,
+        "demon": 25,
+        "dragonkin": 43,
+        "dwarf": 87,
+        "elf": 56,
+        "human": 27
+      },
+      "ancestry_living": {
+        "Draconic-Demon": 5,
+        "Half-Beastfolk": 4,
+        "Half-Dragonkin": 3,
+        "Mixed (Dwarf-Beastfolk)": 1,
+        "Sylvan-Beastfolk": 9
+      },
+      "single_count": {
+        "living": 351,
+        "species_sum": 351,
+        "mixed_living": 22,
+        "single_counted_ok": true
+      }
+    },
+    "delta_births": 86,
+    "delta_deaths": 51,
+    "delta_humans": -5,
+    "delta_beastfolk": -10
+  },
+  "multi_seed_25y": {
+    "PHASEC-SEED-A": {
+      "tick": 9000,
+      "year": 26,
+      "living": 186,
+      "deceased": 16,
+      "births": 82,
+      "old_age_deaths": 0,
+      "other_deaths": 16,
+      "partners_same": 15,
+      "partners_cross": 25,
+      "species_living": {
+        "beastfolk": 39,
+        "demon": 26,
+        "dragonkin": 24,
+        "dwarf": 28,
+        "elf": 31,
+        "human": 38
+      },
+      "species_births": {
+        "beastfolk": 20,
+        "demon": 8,
+        "dragonkin": 9,
+        "dwarf": 11,
+        "elf": 11,
+        "human": 23
+      },
+      "ancestry_living": {
+        "Draconic-Demon": 6,
+        "Half-Beastfolk": 2,
+        "Half-Demon": 4,
+        "Half-Dragonkin": 2,
+        "Half-Dwarf": 10,
+        "Half-Elf": 15,
+        "Mixed (Beastfolk-Dwarf)": 1,
+        "Mixed (Half-Dragonkin)": 1,
+        "Mixed (Sylvan-Beastfolk)": 2,
+        "Sylvan-Beastfolk": 8
+      },
+      "single_count": {
+        "living": 186,
+        "species_sum": 186,
+        "mixed_living": 51,
+        "single_counted_ok": true
+      }
+    },
+    "PHASEC-SEED-B": {
+      "tick": 9000,
+      "year": 26,
+      "living": 205,
+      "deceased": 14,
+      "births": 99,
+      "old_age_deaths": 0,
+      "other_deaths": 14,
+      "partners_same": 13,
+      "partners_cross": 34,
+      "species_living": {
+        "beastfolk": 41,
+        "demon": 28,
+        "dragonkin": 27,
+        "dwarf": 30,
+        "elf": 29,
+        "human": 50
+      },
+      "species_births": {
+        "beastfolk": 24,
+        "demon": 10,
+        "dragonkin": 7,
+        "dwarf": 15,
+        "elf": 13,
+        "human": 30
+      },
+      "ancestry_living": {
+        "Draconic-Demon": 5,
+        "Half-Beastfolk": 19,
+        "Half-Demon": 7,
+        "Half-Dragonkin": 1,
+        "Half-Dwarf": 13,
+        "Half-Elf": 2,
+        "Mixed (Demon-Dwarf)": 1,
+        "Mixed (Draconic-Demon)": 1,
+        "Mixed (Sylvan-Beastfolk)": 2,
+        "Sylvan-Beastfolk": 14
+      },
+      "single_count": {
+        "living": 205,
+        "species_sum": 205,
+        "mixed_living": 65,
+        "single_counted_ok": true
+      }
+    },
+    "PHASEC-SEED-C": {
+      "tick": 9000,
+      "year": 26,
+      "living": 211,
+      "deceased": 14,
+      "births": 105,
+      "old_age_deaths": 0,
+      "other_deaths": 14,
+      "partners_same": 19,
+      "partners_cross": 29,
+      "species_living": {
+        "beastfolk": 39,
+        "demon": 29,
+        "dragonkin": 24,
+        "dwarf": 36,
+        "elf": 33,
+        "human": 50
+      },
+      "species_births": {
+        "beastfolk": 23,
+        "demon": 11,
+        "dragonkin": 6,
+        "dwarf": 17,
+        "elf": 15,
+        "human": 33
+      },
+      "ancestry_living": {
+        "Draconic-Demon": 4,
+        "Half-Beastfolk": 24,
+        "Half-Dragonkin": 6,
+        "Half-Dwarf": 16,
+        "Half-Elf": 6,
+        "Mixed (Demon-Beastfolk)": 1,
+        "Mixed (Draconic-Demon)": 1,
+        "Mixed (Elf-Dragonkin)": 1,
+        "Mixed (Half-Beastfolk)": 1,
+        "Sylvan-Beastfolk": 12
+      },
+      "single_count": {
+        "living": 211,
+        "species_sum": 211,
+        "mixed_living": 72,
+        "single_counted_ok": true
+      }
+    }
+  },
+  "elapsed_sec": 1565.91
+}

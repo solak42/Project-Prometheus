@@ -1,0 +1,77 @@
+{
+  "version": "0.7.0",
+  "guild_types": [
+    {
+      "id": "explorer_guild",
+      "name": "Explorer Guild",
+      "purpose": "Charting unknown frontiers, mapping freshwater sources, and recording safe routes.",
+      "focus_skills": ["exploration", "navigation"],
+      "name_prefixes": ["Horizon", "Wayfarer", "Compass", "Frontier", "Starpath", "Vanguard"],
+      "name_suffixes": ["Surveyors", "Pathfinders", "Cartographers", "Wayfinders", "Guild"]
+    },
+    {
+      "id": "gatherer_guild",
+      "name": "Gatherer Guild",
+      "purpose": "Coordinating sustainable foraging, fishing, and seasonal provision stockpiling.",
+      "focus_skills": ["foraging", "resource_gathering"],
+      "name_prefixes": ["Verdant", "Harvest", "Bounty", "Meadow", "Tidewood", "Forager"],
+      "name_suffixes": ["Harvesters", "Provisions", "Collective", "Foragers", "Guild"]
+    },
+    {
+      "id": "builder_association",
+      "name": "Builder Association",
+      "purpose": "Organizing timber framing, stonework, shelter construction, and civic maintenance.",
+      "focus_skills": ["construction", "masonry", "woodcutting"],
+      "name_prefixes": ["Ironbeam", "Cornerstone", "Hearthwright", "Granite", "Timberline", "Archway"],
+      "name_suffixes": ["Masons", "Builders", "Wrights", "Association", "Brotherhood"]
+    },
+    {
+      "id": "learning_society",
+      "name": "Learning Society",
+      "purpose": "Preserving practical mastery, mentoring youth, and maintaining settlement knowledge archives.",
+      "focus_skills": ["teaching", "learning", "environmental_awareness"],
+      "name_prefixes": ["Luminary", "Chronicler", "Aether", "Archive", "Scribe", "Athenaeum"],
+      "name_suffixes": ["Scholars", "Society", "Fellowship", "Circle", "Academy"]
+    },
+    {
+      "id": "community_support",
+      "name": "Community Support Organization",
+      "purpose": "Coordinating mutual aid, childcare, agricultural relief, and shortage resilience.",
+      "focus_skills": ["social_interaction", "farming", "administration"],
+      "name_prefixes": ["Hearthlight", "Kindred", "Sanctuary", "Steward", "Concord", "Shelter"],
+      "name_suffixes": ["Aid", "Order", "Commons", "Wardens", "Circle"]
+    },
+    {
+      "id": "adventurer_foundation",
+      "name": "Adventurer Guild Foundation",
+      "purpose": "Non-combat frontier preparedness, scouting coordination, and civic expedition chartering (v0.8 quest/party hook).",
+      "focus_skills": ["exploration", "survival", "navigation"],
+      "name_prefixes": ["Silvercrest", "Dawnwatch", "Aegis", "Trailblazer", "Starward", "Oathbound"],
+      "name_suffixes": ["Lodge", "Charter", "Company", "Guild", "Vanguard"]
+    },
+    {
+      "id": "merchant_guild",
+      "name": "Merchant Guild",
+      "purpose": "Coordinating regional trade routes, shared caravan funds, fair weights, and inter-settlement agreements.",
+      "focus_skills": ["trading", "navigation", "administration"],
+      "name_prefixes": ["Gilded", "Crossroads", "Scale", "Caravan", "Waystone", "Silverroad"],
+      "name_suffixes": ["Consortium", "Exchange", "Merchants", "Syndicate", "League"]
+    },
+    {
+      "id": "artisan_guild",
+      "name": "Artisan Guild",
+      "purpose": "Advancing smithing, carpentry, pottery, tailoring, herbalism, and shared workshop tool reserves.",
+      "focus_skills": ["smithing", "carpentry", "pottery", "tailoring", "herbalism"],
+      "name_prefixes": ["Anvil", "Hearthforge", "Loomwright", "Kilncrest", "Masterwork", "Hammerfall"],
+      "name_suffixes": ["Artisans", "Craftsmen", "Foundry", "Guild", "Order"]
+    },
+    {
+      "id": "arcane_guild",
+      "name": "Arcane Guild",
+      "purpose": "Coordinating elemental study, spell preservation, shared Mana Crystals, and safe enchanting (High Fantasy–Isekai).",
+      "focus_skills": ["magic_arcane", "mana_control", "enchanting", "magitech_engineering"],
+      "name_prefixes": ["Astral", "Leyspire", "Runebinder", "Aetheris", "Starweave", "Arcanum"],
+      "name_suffixes": ["Conclave", "Circle", "Covenant", "Collegium", "Order"]
+    }
+  ]
+}

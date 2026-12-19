@@ -1,0 +1,369 @@
+{
+  "version": "0.7.0",
+  "ranks": [
+    { "rank": "F", "label": "Novice", "min_xp": 0 },
+    { "rank": "E", "label": "Beginner", "min_xp": 40 },
+    { "rank": "D", "label": "Apprentice", "min_xp": 120 },
+    { "rank": "C", "label": "Competent", "min_xp": 300 },
+    { "rank": "B", "label": "Expert", "min_xp": 700 },
+    { "rank": "A", "label": "Master", "min_xp": 1500 },
+    { "rank": "S", "label": "Grandmaster", "min_xp": 4000 },
+    { "rank": "SS", "label": "Legendary", "min_xp": 11000 },
+    { "rank": "SSS", "label": "Mythic", "min_xp": 30000 }
+  ],
+  "reserved_categories": ["combat", "crafting", "magic", "profession"],
+  "skills": [
+    {
+      "id": "foraging",
+      "name": "Foraging",
+      "category": "gathering",
+      "primary_attribute": "DEX",
+      "aptitude": "survival",
+      "description": "Harvesting wild grain and forest forage efficiently."
+    },
+    {
+      "id": "resource_gathering",
+      "name": "Resource Gathering",
+      "category": "gathering",
+      "primary_attribute": "STR",
+      "aptitude": "physical",
+      "description": "Collecting coastal fish, freshwater, clay, and bulk survival provisions."
+    },
+    {
+      "id": "exploration",
+      "name": "Exploration",
+      "category": "fieldcraft",
+      "primary_attribute": "AGI",
+      "aptitude": "survival",
+      "description": "Charting uncharted sectors and locating new resource pockets."
+    },
+    {
+      "id": "survival",
+      "name": "Survival",
+      "category": "fieldcraft",
+      "primary_attribute": "VIT",
+      "aptitude": "survival",
+      "description": "Enduring scarcity, seasonal frost, and harsh terrain."
+    },
+    {
+      "id": "environmental_awareness",
+      "name": "Environmental Awareness",
+      "category": "knowledge",
+      "primary_attribute": "WIS",
+      "aptitude": "learning",
+      "description": "Reading seasonal shifts, thermal hazards, and terrain fertility."
+    },
+    {
+      "id": "navigation",
+      "name": "Navigation",
+      "category": "fieldcraft",
+      "primary_attribute": "INT",
+      "aptitude": "survival",
+      "description": "Recalling landmarks and plotting efficient routes across rough ground."
+    },
+    {
+      "id": "social_interaction",
+      "name": "Social Interaction",
+      "category": "social",
+      "primary_attribute": "CHA",
+      "aptitude": "social",
+      "description": "Building trust, cooperation, and family harmony with other souls."
+    },
+    {
+      "id": "teaching",
+      "name": "Teaching",
+      "category": "knowledge",
+      "primary_attribute": "WIS",
+      "aptitude": "social",
+      "description": "Passing practical mastery and wisdom to apprentices and youth."
+    },
+    {
+      "id": "learning",
+      "name": "Learning",
+      "category": "knowledge",
+      "primary_attribute": "INT",
+      "aptitude": "learning",
+      "description": "Absorbing instruction and turning observation into skill."
+    },
+    {
+      "id": "farming",
+      "name": "Farming",
+      "category": "agriculture",
+      "primary_attribute": "VIT",
+      "aptitude": "survival",
+      "description": "Planting, watering, tending, and harvesting seasonal agricultural plots."
+    },
+    {
+      "id": "construction",
+      "name": "Construction",
+      "category": "infrastructure",
+      "primary_attribute": "STR",
+      "aptitude": "crafting",
+      "description": "Raising shelters, homes, granaries, civic halls, and maintaining infrastructure."
+    },
+    {
+      "id": "woodcutting",
+      "name": "Woodcutting",
+      "category": "gathering",
+      "primary_attribute": "STR",
+      "aptitude": "physical",
+      "description": "Felling and dressing renewable woodland timber for settlement construction."
+    },
+    {
+      "id": "masonry",
+      "name": "Masonry",
+      "category": "infrastructure",
+      "primary_attribute": "DEX",
+      "aptitude": "crafting",
+      "description": "Quarrying stone and clay and laying durable foundations and wells."
+    },
+    {
+      "id": "administration",
+      "name": "Administration",
+      "category": "civic",
+      "primary_attribute": "CHA",
+      "aptitude": "social",
+      "description": "Coordinating communal reserves, settlement governance, and cooperative institutions."
+    },
+    {
+      "id": "mining",
+      "name": "Mining",
+      "category": "gathering",
+      "primary_attribute": "STR",
+      "aptitude": "physical",
+      "description": "Extracting metal ore and desert minerals efficiently from rocky seams."
+    },
+    {
+      "id": "carpentry",
+      "name": "Carpentry",
+      "category": "crafting",
+      "primary_attribute": "DEX",
+      "aptitude": "crafting",
+      "description": "Milling planks and shaping sturdy wooden tools, handles, shields, and polearms."
+    },
+    {
+      "id": "pottery",
+      "name": "Pottery",
+      "category": "crafting",
+      "primary_attribute": "DEX",
+      "aptitude": "crafting",
+      "description": "Throwing and kiln-firing clay vessels that preserve food stocks."
+    },
+    {
+      "id": "tailoring",
+      "name": "Tailoring",
+      "category": "crafting",
+      "primary_attribute": "DEX",
+      "aptitude": "crafting",
+      "description": "Spinning plant-fiber cloth and stitching cloaks, coats, boots, and travel packs."
+    },
+    {
+      "id": "herbalism",
+      "name": "Herbalism",
+      "category": "crafting",
+      "primary_attribute": "WIS",
+      "aptitude": "learning",
+      "description": "Compounding wild flora and mineral salts into bounded restorative salves."
+    },
+    {
+      "id": "smithing",
+      "name": "Smithing",
+      "category": "crafting",
+      "primary_attribute": "STR",
+      "aptitude": "crafting",
+      "description": "Smelting ore into ingots and forging durable metal tools, boots, and gear."
+    },
+    {
+      "id": "trading",
+      "name": "Trading",
+      "category": "profession",
+      "primary_attribute": "CHA",
+      "aptitude": "social",
+      "description": "Appraising local scarcity, negotiating exchanges, and leading physical trade caravans."
+    },
+    {
+      "id": "mana_control",
+      "name": "Mana Control",
+      "category": "magic",
+      "primary_attribute": "WIS",
+      "aptitude": "magical",
+      "description": "Drawing ambient mana efficiently, managing magical fatigue, and stabilizing castings."
+    },
+    {
+      "id": "magic_fire",
+      "name": "Fire Magic",
+      "category": "magic",
+      "primary_attribute": "INT",
+      "aptitude": "magical",
+      "description": "Controlled thermal weaving for cold shelter and kiln/forge efficiency."
+    },
+    {
+      "id": "magic_water",
+      "name": "Water Magic",
+      "category": "magic",
+      "primary_attribute": "WIS",
+      "aptitude": "magical",
+      "description": "Hydrological weaving conserving real freshwater and irrigating farms."
+    },
+    {
+      "id": "magic_earth",
+      "name": "Earth Magic",
+      "category": "magic",
+      "primary_attribute": "WIS",
+      "aptitude": "magical",
+      "description": "Geological sensing for quarrying, mining, and structural stonework."
+    },
+    {
+      "id": "magic_wind",
+      "name": "Wind Magic",
+      "category": "magic",
+      "primary_attribute": "INT",
+      "aptitude": "magical",
+      "description": "Atmospheric currents assisting overland travel and caravan endurance."
+    },
+    {
+      "id": "magic_lightning",
+      "name": "Lightning Magic",
+      "category": "magic",
+      "primary_attribute": "INT",
+      "aptitude": "magical",
+      "description": "Focused bio-electrical acuity and energy transfer into Mana Crystals."
+    },
+    {
+      "id": "magic_ice",
+      "name": "Ice Magic",
+      "category": "magic",
+      "primary_attribute": "INT",
+      "aptitude": "magical",
+      "description": "Endothermic wards for desert heat shelter and cold food preservation."
+    },
+    {
+      "id": "magic_nature",
+      "name": "Nature Magic",
+      "category": "magic",
+      "primary_attribute": "WIS",
+      "aptitude": "magical",
+      "description": "Ecological nourishment supporting watered farms and renewable regrowth."
+    },
+    {
+      "id": "magic_light",
+      "name": "Light Magic",
+      "category": "magic",
+      "primary_attribute": "WIS",
+      "aptitude": "magical",
+      "description": "Calm illumination and bounded restorative mending."
+    },
+    {
+      "id": "magic_shadow",
+      "name": "Shadow Magic",
+      "category": "magic",
+      "primary_attribute": "WIS",
+      "aptitude": "magical",
+      "description": "Subtle frontier endurance and high-efficiency ambient mana siphoning."
+    },
+    {
+      "id": "magic_arcane",
+      "name": "Arcane Magic",
+      "category": "magic",
+      "primary_attribute": "INT",
+      "aptitude": "magical",
+      "description": "Pure ley-field analysis, spellcraft research, and runic inscription."
+    },
+    {
+      "id": "enchanting",
+      "name": "Enchanting",
+      "category": "magic",
+      "primary_attribute": "INT",
+      "aptitude": "crafting",
+      "description": "Binding runic formulas, minerals, and mana into durable functional equipment."
+    },
+    {
+      "id": "magitech_engineering",
+      "name": "Magitech Engineering",
+      "category": "magic",
+      "primary_attribute": "INT",
+      "aptitude": "learning",
+      "description": "Designing crystal-powered civic installations that couple mana with craftwork."
+    },
+    {
+      "id": "swordsmanship",
+      "name": "Swordsmanship",
+      "category": "combat",
+      "primary_attribute": "STR",
+      "aptitude": "physical",
+      "description": "Disciplined blade footwork, edge alignment, and parrying in melee combat."
+    },
+    {
+      "id": "spearmanship",
+      "name": "Spearmanship",
+      "category": "combat",
+      "primary_attribute": "STR",
+      "aptitude": "physical",
+      "description": "Reach-focused polearm formations and disciplined thrusting defense."
+    },
+    {
+      "id": "archery",
+      "name": "Archery",
+      "category": "combat",
+      "primary_attribute": "DEX",
+      "aptitude": "physical",
+      "description": "Long-range bow precision for wilderness hunting and tactical skirmishing."
+    },
+    {
+      "id": "shieldcraft",
+      "name": "Shieldcraft",
+      "category": "combat",
+      "primary_attribute": "VIT",
+      "aptitude": "physical",
+      "description": "Absorbing heavy blows and shielding allies with reinforced bucklers and shields."
+    },
+    {
+      "id": "evasion",
+      "name": "Evasion",
+      "category": "combat",
+      "primary_attribute": "AGI",
+      "aptitude": "survival",
+      "description": "Agile footwork to sidestep lunges, hazards, and execute safe tactical retreats."
+    },
+    {
+      "id": "tactical_command",
+      "name": "Tactical Command",
+      "category": "combat",
+      "primary_attribute": "CHA",
+      "aptitude": "social",
+      "description": "Coordinating adventuring parties, vanguard formations, and supply discipline."
+    },
+    {
+      "id": "hunting",
+      "name": "Hunting",
+      "category": "survival",
+      "primary_attribute": "DEX",
+      "aptitude": "survival",
+      "description": "Tracking wild game cleanly and harvesting hides and meat without waste."
+    },
+    {
+      "id": "leatherworking",
+      "name": "Leatherworking",
+      "category": "crafting",
+      "primary_attribute": "DEX",
+      "aptitude": "crafting",
+      "description": "Curing harvested animal hides into supple leather armor, boots, and expedition packs."
+    },
+    {
+      "id": "monster_lore",
+      "name": "Monster Lore",
+      "category": "knowledge",
+      "primary_attribute": "INT",
+      "aptitude": "learning",
+      "description": "Studying monster habitats, elemental weaknesses, and harvesting arcane organs."
+    },
+    {
+      "id": "dungeon_navigation",
+      "name": "Dungeon Navigation",
+      "category": "survival",
+      "primary_attribute": "WIS",
+      "aptitude": "survival",
+      "description": "Mapping subterranean chambers, spotting hazards, and securing safe retreat routes."
+    }
+  ]
+}
