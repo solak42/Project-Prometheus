@@ -39,6 +39,11 @@ def test_eleven_buildings_registry_and_basic_workshop_bonus() -> None:
         "smeltery",
         "smithy",
         "arcane_academy",
+        "palisade",
+        "stone_wall",
+        "gate",
+        "watchtower",
+        "barracks",
     }
     assert set(reg.definitions.keys()) == expected
 

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any, Dict, List, Literal, Optional
+from typing import Any, Dict, List, Literal, Optional, Tuple
 from pydantic import BaseModel, Field, model_validator
 
 BiomeType = Literal["water", "plains", "forest", "desert", "mountain"]
@@ -74,6 +74,9 @@ CitizenActionType = Literal[
     "quest_travel",
     "dungeon_delve",
     "recover_injury",
+    "soldier_guard",
+    "soldier_march",
+    "soldier_fight",
     "deceased",
 ]
 LifeStatusType = Literal["alive", "deceased"]
@@ -143,6 +146,12 @@ InterventionType = Literal[
     "recruit_settlers",
     "rename_settlement",
     "set_auto_build",
+    # v1.1 walls, towers and armies
+    "place_walls",
+    "train_soldiers",
+    "command_army",
+    "disband_army",
+    "set_raids",
 ]
 ChronicleScopeType = Literal["era", "recent_decade", "citizen", "bloodline", "settlement"]
 ChronicleStyleType = Literal["archival_telemetry", "chronicler_annals", "biographical_dossier"]
@@ -350,6 +359,8 @@ class BuildingDefinition(BaseModel):
     water_storage_bonus: int = 0
     material_storage_bonus: int = 0
     maintenance_cost: Dict[str, int] = Field(default_factory=dict)
+    # Share of normal seasonal wear; walls are built to last.
+    wear: float = 1.0
     max_per_settlement: int = 10
     min_fertility: float = 0.0
     min_base_moisture: float = 0.0
@@ -936,6 +947,10 @@ class SettlementManagement(BaseModel):
     auto_build: bool = True
     workers: Dict[str, int] = Field(default_factory=dict)
     priority_building_id: Optional[str] = None
+    # Raiders only ever come to cities whose player asked for them.
+    raids: bool = False
+    last_raid_tick: int = 0
+    raids_faced: int = 0
 
 
 class SettlementData(BaseModel):
@@ -1814,6 +1829,7 @@ class InitializeEcosystemsRequest(BaseModel):
 
 
 class WorldFullState(BaseModel):
+    armies: List[Dict[str, Any]] = Field(default_factory=list)
     world: WorldMetadata
     tiles: List[TileData]
     clock: ClockState
@@ -1867,6 +1883,8 @@ class CompactMapFrame(BaseModel):
     wildlife_markers: List[List[Any]] = Field(default_factory=list)
     monster_markers: List[List[Any]] = Field(default_factory=list)
     party_markers: List[List[Any]] = Field(default_factory=list)
+    armies: List[Dict[str, Any]] = Field(default_factory=list)
+    tower_shots: List[List[int]] = Field(default_factory=list)
     threat_grid: Optional[List[int]] = None
     labyrinth_marker: Optional[List[Any]] = None
     disasters: List[WorldDisasterData] = Field(default_factory=list)
@@ -2161,6 +2179,13 @@ class ExecuteInterventionRequest(BaseModel):
     workers: Optional[Dict[str, int]] = None
     auto_build: Optional[bool] = None
     free: bool = False
+    # v1.1 walls and armies
+    path: Optional[List[Tuple[int, int]]] = Field(default=None, max_length=64)
+    unit_type: Optional[str] = None
+    army_id: Optional[str] = None
+    army_order: Optional[Literal["go", "stop", "return"]] = None
+    attack_city: bool = False
+    raids: Optional[bool] = None
     confirmed: bool = False
 
 
@@ -2172,6 +2197,61 @@ class BuildOption(BaseModel):
     missing: Dict[str, int] = Field(default_factory=dict)
     blocked_reason: Optional[str] = None
     tiles: List[List[int]] = Field(default_factory=list)
+    is_wall: bool = False
+
+
+class SoldierData(BaseModel):
+    citizen_id: str
+    unit: str
+
+
+class ArmyData(BaseModel):
+    """A city's army of residents, or a band of raiders from beyond the map."""
+
+    id: str
+    world_id: str
+    name: str
+    side: Literal["city", "raiders"] = "city"
+    # The city an army belongs to, or the one raiders are after.
+    home_settlement_id: str
+    x: int
+    y: int
+    soldiers: List[SoldierData] = Field(default_factory=list)
+    order: Literal["guard", "move", "attack", "return"] = "guard"
+    status: Literal["mustering", "idle", "marching", "fighting"] = "idle"
+    post_x: int
+    post_y: int
+    path: List[List[int]] = Field(default_factory=list)
+    target_kind: Optional[Literal["army", "monster", "settlement"]] = None
+    target_id: Optional[str] = None
+    target_name: str = ""
+    # Progress of a siege or of raiders plundering a city, 0 to 1.
+    siege: float = 0.0
+    siege_deaths: int = 0
+    formed_tick: int = 0
+    ready_tick: int = 0
+    food: int = 0
+    water: int = 0
+    kills: int = 0
+    losses: int = 0
+    note: str = ""
+    # Raiders are counted, not named.
+    count: int = 0
+    first_count: int = 0
+    hit_points: float = 0.0
+    loot: Dict[str, int] = Field(default_factory=dict)
+    # Shown to the player; refreshed by the simulation.
+    health: float = 1.0
+    power: int = 0
+
+
+class ArmyUnitOption(BaseModel):
+    unit: str
+    name: str
+    description: str
+    cost: Dict[str, int] = Field(default_factory=dict)
+    missing: Dict[str, int] = Field(default_factory=dict)
+    blocked_reason: Optional[str] = None
 
 
 class CityRankGoal(BaseModel):
@@ -2192,6 +2272,8 @@ class CityBuildOptions(BaseModel):
     repair_costs: Dict[str, Dict[str, int]] = Field(default_factory=dict)
     refunds: Dict[str, Dict[str, int]] = Field(default_factory=dict)
     rank_goal: Optional[CityRankGoal] = None
+    units: List[ArmyUnitOption] = Field(default_factory=list)
+    recruits: int = 0
 
 
 class RoadSegmentData(BaseModel):

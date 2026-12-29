@@ -207,3 +207,12 @@ Each tile's primary resource (`resource_type`) and yield (`resource_amount`, int
 - **Jobs**: assigned villagers prefer their job, but hunger, thirst and exhaustion still come first. Unassigned villagers decide for themselves.
 - **Ranks**: `SettlementSystem.tier_gaps` is the single source for the seasonal review and the goal shown to the player.
 - **Parity**: with no city orders, simulation hashes match the previous version tick for tick.
+
+## Version 1.1 Simulation Design Notes — Walls, Towers & Armies
+
+- **Walls**: may stand two tiles further out than other buildings, wear slowly, and do not count as buildings for city rank or the limit on open sites. The city's own people pass freely. Residents repair them, but not a section that is under attack.
+- **Paths of enemies**: raiders and besiegers take the cheapest route, where a wall section costs a detour that grows with its strength and condition. They use a gap when it is near enough, then a gate, then wood, then stone.
+- **Soldiers**: up to 3 armies per city and 40 soldiers per army; two adults always stay home. Attack and defence come from each person's own combat profile, multiplied by unit type. Being near the city's own walls or towers softens blows and helps archers.
+- **Supplies**: armies leave with up to 8 food and 12 water each, never more than half the city's stock, and forage on the way, further afield when they halt or besiege a city. They turn back when starving or below 30% health.
+- **Raids**: at least 90 ticks after being allowed or after the last raid, then a 40% chance every 30 ticks. Size is `3 + residents / 6 + raids already faced`. Raiders flee below 30% of their number, drop what they stole, and leave after four days of plunder.
+- **Sieges**: progress depends on relative strength. Defending residents fight back at half strength, and losses among them are bounded to a sixth of the city. Nothing happens when the attackers are far too weak.

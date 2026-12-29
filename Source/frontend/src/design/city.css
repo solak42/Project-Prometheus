@@ -361,3 +361,164 @@
 .hud-build-btn {
   font-weight: 700;
 }
+
+/* Pages, defences and armies */
+.city-tabs {
+  display: flex;
+  align-self: stretch;
+  gap: 2px;
+}
+.city-tab {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0 10px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: var(--text-secondary);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+.city-tab:hover {
+  color: var(--text-primary);
+}
+.city-tab.is-on {
+  border-bottom-color: var(--accent-gold);
+  color: var(--accent-gold);
+}
+.city-tab:focus-visible,
+.city-army:focus-visible {
+  outline: 2px solid var(--cyan);
+  outline-offset: -2px;
+}
+.city-alert {
+  display: grid;
+  place-items: center;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #b3261e;
+  color: #fff;
+  font-size: 10px;
+}
+.city-grid.is-row {
+  align-self: flex-start;
+  grid-auto-rows: 62px;
+}
+.city-col-armies {
+  flex: 1;
+  overflow-y: auto;
+}
+.city-col-train {
+  flex: 0 0 330px;
+}
+.city-army {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+  min-height: 26px;
+  padding: 2px 8px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 5px;
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+  font: inherit;
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.city-army > span {
+  color: var(--text-secondary);
+}
+.city-army-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.3;
+}
+.city-army-text strong {
+  color: var(--text-primary);
+}
+.city-army-text span {
+  overflow: hidden;
+  font-size: 11px;
+  text-overflow: ellipsis;
+}
+.city-army svg {
+  flex-shrink: 0;
+}
+.city-army .city-army-status {
+  margin-left: auto;
+}
+.city-army .meter-track {
+  flex: 0 0 60px;
+}
+.city-army .meter-fill {
+  display: block;
+}
+.city-army:hover,
+.city-army.is-on {
+  border-color: var(--accent-gold);
+}
+.city-army.is-on {
+  background: var(--accent-gold-soft);
+}
+.city-army.is-raiders {
+  border-color: #b3261e;
+  background: rgba(179, 38, 30, 0.18);
+}
+.city-empty {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  line-height: 1.4;
+}
+.city-unit {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.city-unit > span:first-child {
+  flex: 0 0 72px;
+}
+.city-unit > .btn:first-of-type {
+  margin-left: auto;
+}
+.city-unit > span:nth-child(2) {
+  flex: 0 1 auto;
+  flex-wrap: nowrap;
+  min-width: 0;
+  white-space: nowrap;
+}
+.city-unit .city-cost {
+  padding: 1px 4px;
+}
+.city-block {
+  flex-wrap: wrap;
+}
+.city-raids {
+  margin-top: auto;
+}
+.map3d-label.is-army {
+  color: #bfe0ff;
+}
+.map3d-label.is-raiders {
+  border-color: #ff6b5e;
+  background: #6d1712;
+  color: #fff;
+}
+@container citydeck (max-width: 780px) {
+  .city-col-train {
+    flex-basis: 276px;
+  }
+  .city-unit .city-cost {
+    font-size: 10px;
+  }
+  .city-army .meter-track {
+    display: none;
+  }
+}

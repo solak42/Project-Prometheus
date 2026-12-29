@@ -1,6 +1,6 @@
 /** Presentation of buildings, goods and jobs. What is allowed and what it costs always comes from the simulation. */
 import {
-  Anvil, Axe, BookOpen, Droplets, Flame, Gem, Hammer, Home, Landmark, Mountain, ScrollText, Shield, Sparkles, Store, Tent, Warehouse, Wheat,
+  Anvil, Axe, BookOpen, BrickWall, Castle, DoorOpen, Fence, Swords, Droplets, Flame, Gem, Hammer, Home, Landmark, Mountain, ScrollText, Shield, Sparkles, Store, Tent, Warehouse, Wheat,
   type LucideIcon,
 } from "lucide-react";
 import type { BuildOption, CityJob } from "../types/simulation";
@@ -29,7 +29,23 @@ export const BUILD_SLOTS: BuildSlot[] = [
   { type: "administrative_hall", label: "Admin hall", icon: ScrollText },
   { type: "arcane_academy", label: "Academy", icon: Sparkles },
 ];
+export const DEFENCE_SLOTS: BuildSlot[] = [
+  { type: "palisade", label: "Wood wall", icon: Fence },
+  { type: "stone_wall", label: "Stone wall", icon: BrickWall },
+  { type: "gate", label: "Gate", icon: DoorOpen },
+  { type: "watchtower", label: "Watchtower", icon: Castle },
+  { type: "barracks", label: "Barracks", icon: Swords },
+];
 export const BUILD_KEYS = "QWERTASDFGZXCVB";
+
+export type CityPage = "town" | "defence" | "army";
+export const CITY_PAGES: Array<{ id: CityPage; label: string }> = [
+  { id: "town", label: "Town" },
+  { id: "defence", label: "Defence" },
+  { id: "army", label: "Army" },
+];
+export const slotsFor = (page: CityPage): BuildSlot[] => (page === "town" ? BUILD_SLOTS : page === "defence" ? DEFENCE_SLOTS : []);
+export const slotLabel = (type: string): string => [...BUILD_SLOTS, ...DEFENCE_SLOTS].find((s) => s.type === type)?.label ?? type;
 
 export const GOODS_LABELS: Record<string, string> = {
   food: "Food", water: "Water", timber: "Wood", stone: "Stone", clay: "Clay", ore: "Ore", minerals: "Minerals", planks: "Planks",
@@ -44,8 +60,29 @@ export const CITY_JOBS: Array<{ id: CityJob; label: string; icon: LucideIcon; hi
   { id: "ore", label: "Ore", icon: Gem, hint: "Mine ore for the smeltery" },
 ];
 
-export function buildSlotForKey(key: string): BuildSlot | null {
-  return key.length === 1 ? (BUILD_SLOTS[BUILD_KEYS.indexOf(key.toUpperCase())] ?? null) : null;
+/** Tiles of a wall from one corner to the other. Every step is up, down or sideways, so nobody slips through a corner. */
+export function wallLine(ax: number, ay: number, bx: number, by: number): Array<[number, number]> {
+  const out: Array<[number, number]> = [[ax, ay]];
+  const dx = Math.abs(bx - ax);
+  const dy = Math.abs(by - ay);
+  const sx = Math.sign(bx - ax);
+  const sy = Math.sign(by - ay);
+  let [x, y, i, j] = [ax, ay, 0, 0];
+  while (i < dx || j < dy) {
+    if (j >= dy || (i < dx && (i + 0.5) * dy <= (j + 0.5) * dx)) {
+      x += sx;
+      i += 1;
+    } else {
+      y += sy;
+      j += 1;
+    }
+    out.push([x, y]);
+  }
+  return out;
+}
+
+export function buildSlotForKey(page: CityPage, key: string): BuildSlot | null {
+  return key.length === 1 ? (slotsFor(page)[BUILD_KEYS.indexOf(key.toUpperCase())] ?? null) : null;
 }
 
 /** "10 wood, 4 clay" */

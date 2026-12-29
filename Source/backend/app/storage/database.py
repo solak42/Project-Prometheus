@@ -15,7 +15,7 @@ from app.core.config import (
     LEGACY_MIGRATED_WORLD_THEME,
 )
 
-SCHEMA_VERSION = 12
+SCHEMA_VERSION = 13
 
 
 def utc_now_iso() -> str:
@@ -190,6 +190,12 @@ class Database:
                         conn.execute(
                             "INSERT INTO schema_migrations (version, applied_at) VALUES (?, ?);",
                             (12, utc_now_iso()),
+                        )
+                    if 13 not in applied:
+                        self._apply_v13(conn)
+                        conn.execute(
+                            "INSERT INTO schema_migrations (version, applied_at) VALUES (?, ?);",
+                            (13, utc_now_iso()),
                         )
             finally:
                 conn.close()
@@ -1750,6 +1756,40 @@ class Database:
             conn.execute("ALTER TABLE buildings ADD COLUMN player_ordered INTEGER NOT NULL DEFAULT 0;")
         if "materials_paid_json" not in cols:
             conn.execute("ALTER TABLE buildings ADD COLUMN materials_paid_json TEXT;")
+
+    @classmethod
+    def _apply_v13(cls, conn: sqlite3.Connection) -> None:
+        """
+        Non-destructive Schema v13 upgrade: walls, towers and armies.
+        Adds the armies table, and keys roads and wars by world as well as id: ids restart in every world, so two
+        worlds in one file used to overwrite each other's wars, and worlds with wars could not be cloned.
+        """
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS armies (
+                world_id TEXT NOT NULL,
+                id TEXT NOT NULL,
+                data_json TEXT NOT NULL,
+                PRIMARY KEY (world_id, id),
+                FOREIGN KEY (world_id) REFERENCES worlds(id) ON DELETE CASCADE
+            );
+            """
+        )
+        for table in ("road_segments", "faction_conflicts"):
+            row = conn.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name=?;", (table,)).fetchone()
+            sql = row[0]
+            if "id TEXT PRIMARY KEY" not in sql:
+                continue
+            sql = sql.replace("id TEXT PRIMARY KEY", "id TEXT NOT NULL", 1).replace(
+                "FOREIGN KEY (world_id)", "PRIMARY KEY (world_id, id),\n                FOREIGN KEY (world_id)", 1
+            )
+            cols = ", ".join(r[1] for r in conn.execute(f"PRAGMA table_info({table});"))
+            conn.execute(f"ALTER TABLE {table} RENAME TO {table}_v12;")
+            conn.execute(sql)
+            conn.execute(f"INSERT INTO {table} ({cols}) SELECT {cols} FROM {table}_v12;")
+            conn.execute(f"DROP TABLE {table}_v12;")
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_roads_world ON road_segments(world_id);")
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_conflicts_world_tick ON faction_conflicts(world_id, started_tick DESC);")
 
     @property
     def lock(self) -> threading.RLock:

@@ -143,6 +143,55 @@ export const BUILDING_MODELS: Record<string, () => Part[]> = {
     paint(new THREE.OctahedronGeometry(0.065).scale(1, 1.5, 1).translate(-0.27, 1.27, 0), "#B07CFF"),
     box(0.1, 0.16, 0.02, 0.1, 0, 0.225, "#6B4AA8"),
   ],
+  // Walls show as a post here; WALL_ARMS reach out to whichever neighbours they join.
+  palisade: () => [
+    ...[-0.075, 0, 0.075].flatMap((x) => [tube(0.045, 0.05, 0.5, 6, x, -0.12, 0, x === 0 ? "#9A6C41" : TIMBER), cone(0.045, 0.09, 6, x, 0.38, 0, "#C79A5C")]),
+  ],
+  stone_wall: () => [
+    box(0.26, 0.6, 0.26, 0, -0.12, 0, STONE),
+    ...[-0.09, 0.09].flatMap((x) => [-0.09, 0.09].map((z) => box(0.08, 0.08, 0.08, x, 0.48, z, "#BDB8AD"))),
+  ],
+  gate: () => [
+    ...[-0.38, 0.38].flatMap((x) => [
+      box(0.24, 0.74, 0.3, x, -0.12, 0, STONE),
+      ...[-0.07, 0.07].map((dx) => box(0.08, 0.08, 0.3, x + dx, 0.62, 0, "#BDB8AD")),
+    ]),
+    box(0.54, 0.14, 0.24, 0, 0.44, 0, DARK_STONE),
+    ...[-0.13, 0.13].map((x) => box(0.25, 0.42, 0.05, x, 0, 0, TIMBER)),
+    ...[0.1, 0.3].map((y) => box(0.52, 0.03, 0.07, 0, y, 0, "#3B3E44")),
+  ],
+  watchtower: () => [
+    wall(0.4, 0.62, 0.4, 0, 0, STONE),
+    box(0.44, 0.05, 0.44, 0, 0.6, 0, DARK_TIMBER),
+    ...[-0.19, 0.19].flatMap((x) => [-0.19, 0.19].map((z) => box(0.035, 0.32, 0.035, x, 0.65, z, DARK_TIMBER))),
+    ...[-0.2, 0.2].flatMap((v) => [box(0.42, 0.11, 0.03, 0, 0.65, v, TIMBER), box(0.03, 0.11, 0.42, v, 0.65, 0, TIMBER)]),
+    cone(0.36, 0.28, 4, 0, 0.96, 0, TILE_ROOF),
+    box(0.1, 0.18, 0.02, 0, 0, 0.205, DARK_TIMBER),
+  ],
+  barracks: () => [
+    wall(0.8, 0.28, 0.34, 0, -0.16, STONE),
+    gable(0.88, 0.2, 0.44, 0, 0.28, -0.16, "#8C2F2B"),
+    box(0.12, 0.18, 0.02, 0, 0, 0.02, DARK_TIMBER),
+    ...flag(-0.38, 0.4, -0.16, "#C8453B"),
+    // Training yard: a weapon rack and two straw targets.
+    box(0.3, 0.02, 0.03, -0.24, 0.16, 0.34, DARK_TIMBER),
+    ...[-0.36, -0.24, -0.12].map((x) => box(0.015, 0.32, 0.015, x, 0, 0.34, "#C9CDD3")),
+    ...[0.14, 0.36].flatMap((x) => [tube(0.06, 0.06, 0.18, 7, x, 0.05, 0.34, THATCH), box(0.02, 0.1, 0.02, x, -0.03, 0.34, DARK_TIMBER)]),
+  ],
+};
+
+/** Half a wall section, from the middle of a tile to its +x edge, turned towards each neighbour it joins. */
+export const WALL_ARMS: Record<string, () => THREE.BufferGeometry> = {
+  palisade: () =>
+    merge([0.15, 0.25, 0.35, 0.45].flatMap((x, i) => [
+      tube(0.045, 0.05, 0.46, 6, x, -0.12, 0, i % 2 ? TIMBER : "#7C5531"),
+      cone(0.045, 0.09, 6, x, 0.34, 0, "#C79A5C"),
+    ]).concat(box(0.42, 0.03, 0.03, 0.29, 0.2, 0.05, DARK_TIMBER))),
+  stone_wall: () =>
+    merge([
+      box(0.4, 0.5, 0.17, 0.3, -0.12, 0, STONE),
+      ...[0.2, 0.4].map((x) => box(0.1, 0.08, 0.17, x, 0.38, 0, "#BDB8AD")),
+    ]),
 };
 
 export const buildingGeometry = (type: string): THREE.BufferGeometry => merge(BUILDING_MODELS[type]());

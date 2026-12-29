@@ -76,6 +76,9 @@ export type CitizenActionType =
   | "quest_travel"
   | "dungeon_delve"
   | "recover_injury"
+  | "soldier_guard"
+  | "soldier_march"
+  | "soldier_fight"
   | "deceased";
 
 export type LifeStatusType = "alive" | "deceased";
@@ -141,7 +144,12 @@ export type InterventionType =
   | "assign_workers"
   | "recruit_settlers"
   | "rename_settlement"
-  | "set_auto_build";
+  | "set_auto_build"
+  | "place_walls"
+  | "train_soldiers"
+  | "command_army"
+  | "disband_army"
+  | "set_raids";
 export type CityJob = "build" | "food" | "timber" | "stone" | "clay" | "ore";
 export type ChronicleScopeType = "era" | "recent_decade" | "citizen" | "bloodline" | "settlement";
 export type ChronicleStyleType = "archival_telemetry" | "chronicler_annals" | "biographical_dossier";
@@ -767,6 +775,9 @@ export interface SettlementManagement {
   auto_build: boolean;
   workers: Partial<Record<CityJob, number>>;
   priority_building_id: string | null;
+  raids: boolean;
+  last_raid_tick: number;
+  raids_faced: number;
 }
 
 export interface BuildOption {
@@ -777,7 +788,49 @@ export interface BuildOption {
   missing: Record<string, number>;
   blocked_reason: string | null;
   tiles: Array<[number, number]>;
+  is_wall: boolean;
 }
+
+export interface ArmyUnitOption {
+  unit: string;
+  name: string;
+  description: string;
+  cost: Record<string, number>;
+  missing: Record<string, number>;
+  blocked_reason: string | null;
+}
+
+/** A city's army, or raiders on their way to one. */
+export interface ArmyView {
+  id: string;
+  name: string;
+  side: "city" | "raiders";
+  home_settlement_id: string;
+  x: number;
+  y: number;
+  order: "guard" | "move" | "attack" | "return";
+  status: "mustering" | "idle" | "marching" | "fighting";
+  post_x: number;
+  post_y: number;
+  target_kind: "army" | "monster" | "settlement" | null;
+  target_id: string | null;
+  target_name: string;
+  siege: number;
+  formed_tick: number;
+  ready_tick: number;
+  food: number;
+  water: number;
+  kills: number;
+  losses: number;
+  note: string;
+  count: number;
+  first_count: number;
+  health: number;
+  power: number;
+  units: Record<string, number>;
+}
+/** [from x, from y, to x, to y] */
+export type TowerShot = [number, number, number, number];
 
 export interface CityBuildOptions {
   settlement_id: string;
@@ -787,6 +840,8 @@ export interface CityBuildOptions {
   repair_costs: Record<string, Record<string, number>>;
   refunds: Record<string, Record<string, number>>;
   rank_goal: { tier: SettlementTierType; at_risk: boolean; needs: string[] } | null;
+  units: ArmyUnitOption[];
+  recruits: number;
 }
 
 export interface FarmPlotData {
@@ -1535,6 +1590,7 @@ export interface DungeonStateResponse {
 }
 
 export interface WorldFullState {
+  armies?: ArmyView[];
   world: WorldMetadata;
   tiles: TileData[];
   clock: ClockState;
@@ -1588,6 +1644,8 @@ export interface CompactMapFrame {
   wildlife_markers?: WildlifeMarker[];
   monster_markers?: MonsterMarker[];
   party_markers?: PartyMarker[];
+  armies?: ArmyView[];
+  tower_shots?: TowerShot[];
   threat_grid?: number[] | null;
   labyrinth_marker?: LabyrinthMarker | null;
   disasters?: WorldDisasterData[];
@@ -1834,6 +1892,12 @@ export interface ExecuteInterventionRequest {
   workers?: Partial<Record<CityJob, number>> | null;
   auto_build?: boolean | null;
   free?: boolean;
+  path?: Array<[number, number]> | null;
+  unit_type?: string | null;
+  army_id?: string | null;
+  army_order?: "go" | "stop" | "return" | null;
+  attack_city?: boolean;
+  raids?: boolean | null;
   confirmed: boolean;
 }
 
@@ -2145,6 +2209,8 @@ export interface MapFrameDeltaResponse {
   wildlife_markers?: WildlifeMarker[];
   monster_markers?: MonsterMarker[];
   party_markers?: PartyMarker[];
+  armies?: ArmyView[];
+  tower_shots?: TowerShot[];
   labyrinth_marker?: LabyrinthMarker | null;
   disasters?: WorldDisasterData[];
   sanctuary_wards?: SanctuaryWardData[];

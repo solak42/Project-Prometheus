@@ -82,11 +82,11 @@ export function BottomStatusBar({
             <span className="bsb-sep">·</span>
             <span
               className={`bsb-item ${autosave.dirty ? "text-amber" : "text-emerald"}`}
-              title={`SQLite Schema v10 · Last save: ${autosave.last_save_reason} @ Tick ${autosave.last_saved_tick}`}
+              title={`SQLite Schema v13 · Last save: ${autosave.last_save_reason} @ Tick ${autosave.last_saved_tick}`}
             >
               <Database size={11} />
               <span>
-                SQLite v12 · {autosave.dirty ? "UNSAVED" : `SAVED T${autosave.last_saved_tick}`}
+                SQLite v13 · {autosave.dirty ? "UNSAVED" : `SAVED T${autosave.last_saved_tick}`}
               </span>
             </span>
           </>

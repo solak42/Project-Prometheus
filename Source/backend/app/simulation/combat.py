@@ -364,6 +364,7 @@ class CombatSystem:
         loot_target_inventory: Optional[Dict[str, int]] = None,
         is_floor5_sovereign: bool = False,
         is_floor3_plus_guardian: bool = False,
+        attack_multipliers: Optional[Dict[str, float]] = None,
     ) -> CombatEncounterResult:
         """
         Resolve a deterministic multi-round tactical encounter between 1-5 citizens and a monster/guardian.
@@ -392,6 +393,9 @@ class CombatSystem:
             c.id: self.compute_citizen_combat_profile(c, crafting, world_theme)
             for c in alive_fighters
         }
+        for cid, mult in (attack_multipliers or {}).items():
+            if cid in profiles:
+                profiles[cid].attack = round(profiles[cid].attack * mult, 2)
         item_contribs: Dict[str, ItemContribution] = {}
         item_owner_map: Dict[str, CitizenData] = {}
         notable_spells: List[str] = []

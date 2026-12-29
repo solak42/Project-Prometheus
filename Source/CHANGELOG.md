@@ -6,11 +6,20 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 ## [1.1.0-dev] - 2026-12-19 — Sovereign Worlds *(Development Build — Pending Personal Approval)*
 
 ### Fixed
+- **War casualties no longer stop the simulation**: a death in a war between realms could raise an error while settling the estate. Every war death now goes through one shared routine.
+- **Wars and roads of different worlds no longer overwrite each other** when several worlds share one save file, and worlds with wars or roads can be cloned.
 - **Founding a settlement without a name or founders** no longer fails, and a new settlement can no longer be placed on top of an existing building.
 - **WebSocket telemetry (`ws.py`)**: A client that stopped answering keepalive pings (frozen window, PC asleep) no longer triggers an `Unexpected ASGI message 'websocket.send'` traceback; the stream now ends cleanly and the UI reconnects.
 - **Chronicle filters & telemetry deck**: The System Chronicle filter controls were clipped out of view and the telemetry cards were cut off; both are fully visible again, including in the light theme.
 
 ### Added & Improved
+- **Walls, Towers & Armies (`military.py`, `CityCommandPanel.tsx`, `src/city/`, `src/map3d/`)**:
+  - The Build deck now has three pages: Town (`1`), Defence (`2`) and Army (`3`).
+  - **Defence**: draw wooden or stone walls from click to click (`Shift` continues around corners), set gates into walls or across roads, and add watchtowers and barracks. Towers shoot at raiders, besiegers and monsters within four tiles.
+  - **Army**: train residents as spearmen, archers or swordsmen. Send an army with a right-click or the Send button to a place, a monster, raiders or another city. Soldiers carry rations, retreat when starving or badly hurt, heal at home, and can be disbanded.
+  - **Raiders** are off until you allow them for a city. The first raid comes a season later at the earliest, and each one is bigger.
+  - **Sieges**: attacking another city always asks first. A captured city joins your realm.
+  - Schema v13 (automatic backup before migration). Worlds without walls, armies or raids simulate exactly as before.
 - **Player City Building (`city_management.py`, `CityCommandPanel.tsx`, `src/city/`)**:
   - Press `B` or **Build** to open a command deck: city resources, 15 buildings with hotkeys, green tiles and a ghost on the map, `Shift` to place several, right-click or `Esc` to cancel. Villagers do the building with the city's own materials.
   - Found cities by clicking the map, rename them, assign villagers to building, food, wood, stone, clay or ore, add villagers for food, repair, demolish, choose what is built first, and decide whether residents also build on their own. **Free build** places finished buildings at no cost.

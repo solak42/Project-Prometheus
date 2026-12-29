@@ -7,7 +7,7 @@ two can never disagree. The engine wraps every action in the audited Observer In
 from __future__ import annotations
 
 import math
-from typing import Dict, List, Optional, Set, Tuple
+from typing import Container, Dict, List, Optional, Set, Tuple
 
 from app.models.schemas import (
     CITY_JOBS,
@@ -33,6 +33,7 @@ BUILD_REACH: Dict[SettlementTierType, int] = {
     "town": 6,
     "city": 7,
 }
+WALL_REACH = 2  # Walls may stand this much further out than anything else.
 MAX_OPEN_SITES = 8
 SETTLER_FOOD_COST = 10
 MAX_SETTLERS_PER_ORDER = 10
@@ -58,21 +59,44 @@ def require_building(ss: SettlementSystem, s: SettlementData, building_id: Optio
     return b
 
 
-def _reachable_tiles(ss: SettlementSystem, s: SettlementData, tiles: List[TileData], blocked: Set[Tile]) -> List[TileData]:
+def _gate_blocks(blocked: Dict[Tile, str]) -> Set[Tile]:
+    """What keeps a gate off a tile: anything but a road, which is where gates belong."""
+    return {t for t, what in blocked.items() if what != "road"}
+
+
+def _reachable_tiles(
+    ss: SettlementSystem, s: SettlementData, tiles: List[TileData], blocked: Container[Tile], extra: int = 0,
+    replacing: Container[Tile] = (),
+) -> List[TileData]:
     """Free land within the city's reach, before any building-specific needs."""
-    r = BUILD_REACH[s.tier]
+    r = BUILD_REACH[s.tier] + extra
     centres = {(o.x, o.y) for o in ss.settlements.values() if o.status != "abandoned"}
     out: List[TileData] = []
     for y in range(max(0, s.y - r), min(ss.height, s.y + r + 1)):
         for x in range(max(0, s.x - r), min(ss.width, s.x + r + 1)):
             if (x - s.x) ** 2 + (y - s.y) ** 2 > r * r + 1:
                 continue
-            if (x, y) in centres or (x, y) in ss.occupied_building_tiles or (x, y) in blocked:
+            if (x, y) in centres or (
+                (x, y) in ss.occupied_building_tiles and (x, y) not in replacing
+            ) or (x, y) in blocked:
                 continue
             t = tiles[y * ss.width + x]
             if t.biome != "water":
                 out.append(t)
     return out
+
+
+def _wall_tiles(
+    ss: SettlementSystem, s: SettlementData, bdef: BuildingDefinition, tiles: List[TileData], blocked: Dict[Tile, str]
+) -> List[TileData]:
+    """Land for a wall or gate. It may take the place of another kind of wall, so gates and upgrades need no demolition."""
+    others = {
+        (b.x, b.y)
+        for b in ss.buildings_by_settlement.get(s.id, ())
+        if b.status != "abandoned" and b.building_type != bdef.id and ss.building_registry.get(b.building_type).category == "wall"
+    }
+    keep_off = _gate_blocks(blocked) if bdef.id == "gate" else blocked
+    return _reachable_tiles(ss, s, tiles, keep_off, WALL_REACH, others)
 
 
 def _suits(bdef: BuildingDefinition, t: TileData) -> bool:
@@ -106,7 +130,9 @@ def _limit_reason(
     standing = [b for b in ss.buildings_by_settlement.get(s.id, ()) if b.status != "abandoned"]
     if sum(1 for b in standing if b.building_type == bdef.id) >= bdef.max_per_settlement:
         return f"Limit reached ({bdef.max_per_settlement} per city)."
-    if not free and sum(1 for b in standing if b.status == "under_construction") >= MAX_OPEN_SITES:
+    if not free and bdef.category != "wall" and sum(
+        1 for b in standing if b.status == "under_construction" and ss.building_registry.get(b.building_type).category != "wall"
+    ) >= MAX_OPEN_SITES:
         return f"Finish some of your {MAX_OPEN_SITES} open building sites first."
     return None
 
@@ -149,7 +175,7 @@ def rank_goal(ss: SettlementSystem, s: SettlementData) -> Optional[CityRankGoal]
 
 
 def build_options(
-    ss: SettlementSystem, s: SettlementData, tiles: List[TileData], blocked: Set[Tile], theme: str, free: bool
+    ss: SettlementSystem, s: SettlementData, tiles: List[TileData], blocked: Dict[Tile, str], theme: str, free: bool
 ) -> CityBuildOptions:
     land = _reachable_tiles(ss, s, tiles, blocked)
     options: List[BuildOption] = []
@@ -157,7 +183,11 @@ def build_options(
         if bdef.id == "arcane_academy" and theme != "high_fantasy_isekai":
             continue
         reason = _limit_reason(ss, s, bdef, theme, free)
-        spots = [] if reason else [[t.x, t.y] for t in land if _suits(bdef, t)]
+        spots = [] if reason else [
+            [t.x, t.y]
+            for t in (_wall_tiles(ss, s, bdef, tiles, blocked) if bdef.category == "wall" else land)
+            if _suits(bdef, t)
+        ]
         if not reason and not spots:
             reason = "No suitable free land within reach."
         cost, missing = _payable_cost(s, bdef)
@@ -170,6 +200,7 @@ def build_options(
                 missing={} if free else missing,
                 blocked_reason=reason,
                 tiles=spots,
+                is_wall=bdef.category == "wall",
             )
         )
     standing = [b for b in ss.buildings_by_settlement.get(s.id, ()) if b.status != "abandoned"]
@@ -195,7 +226,7 @@ def place_building(
     x: Optional[int],
     y: Optional[int],
     tiles: List[TileData],
-    blocked: Set[Tile],
+    blocked: Dict[Tile, str],
     theme: str,
     free: bool,
     tick: int,
@@ -207,7 +238,9 @@ def place_building(
     reason = _limit_reason(ss, s, bdef, theme, free)
     if reason:
         raise ValueError(reason)
-    spot = next((t for t in _reachable_tiles(ss, s, tiles, blocked) if (t.x, t.y) == (x, y)), None)
+    wall = bdef.category == "wall"
+    land = _wall_tiles(ss, s, bdef, tiles, blocked) if wall else _reachable_tiles(ss, s, tiles, blocked)
+    spot = next((t for t in land if (t.x, t.y) == (x, y)), None)
     if spot is None:
         raise ValueError(f"{s.name} cannot build there: the tile is taken, under water, or out of reach.")
     if not _suits(bdef, spot):
@@ -218,11 +251,51 @@ def place_building(
         if missing or not spend_settlement_materials(s, cost, ledger=ss.ledger):
             need = ", ".join(f"{q} more {m}" for m, q in missing.items())
             raise ValueError(f"{bdef.name} needs {need}.")
+    old = next((o for o in ss.buildings_by_settlement.get(s.id, ()) if (o.x, o.y) == (x, y) and o.status != "abandoned"), None) if wall else None
+    if old is not None:
+        if (old.x, old.y) in ss.breached_tiles:
+            raise ValueError(f"{old.name} cannot be replaced while it is under attack.")
+        demolish_building(ss, s, old, tick)
     b = ss._create_building_site(s, bdef.id, spot.x, spot.y)
     b.player_ordered = True
     b.materials_paid = cost
-    ss.add_history(s, tick, "CONSTRUCTION", f"The Observer ordered a {bdef.name} at ({spot.x}, {spot.y}).")
+    if not wall:
+        ss.add_history(s, tick, "CONSTRUCTION", f"The Observer ordered a {bdef.name} at ({spot.x}, {spot.y}).")
     return b
+
+
+def place_walls(
+    ss: SettlementSystem,
+    s: SettlementData,
+    building_type: Optional[str],
+    path: Optional[List[Tile]],
+    tiles: List[TileData],
+    blocked: Dict[Tile, str],
+    theme: str,
+    free: bool,
+    tick: int,
+) -> Tuple[List[BuildingData], Optional[str]]:
+    """Lay a line of wall, skipping tiles that cannot hold it. Returns the sections and why the line stopped early."""
+    bdef = ss.building_registry.definitions.get(building_type or "")
+    if bdef is None or bdef.category != "wall":
+        raise ValueError("Choose a kind of wall first.")
+    if not path:
+        raise ValueError("Choose where the wall should run.")
+    open_land = {(t.x, t.y) for t in _wall_tiles(ss, s, bdef, tiles, blocked)}
+    laid: List[BuildingData] = []
+    problem: Optional[str] = None
+    for x, y in dict.fromkeys(tuple(t) for t in path):
+        if (x, y) not in open_land:
+            continue
+        try:
+            laid.append(place_building(ss, s, bdef.id, x, y, tiles, blocked, theme, free, tick))
+        except ValueError as err:
+            problem = str(err)
+            break
+    if not laid:
+        raise ValueError(problem or f"{s.name} cannot build a wall there: the land is taken, under water, or out of reach.")
+    ss.add_history(s, tick, "CONSTRUCTION", f"The Observer ordered {len(laid)} sections of {bdef.name}.")
+    return laid, problem
 
 
 def demolish_building(ss: SettlementSystem, s: SettlementData, b: BuildingData, tick: int) -> Dict[str, int]:
@@ -249,6 +322,8 @@ def demolish_building(ss: SettlementSystem, s: SettlementData, b: BuildingData, 
 def repair_building(ss: SettlementSystem, s: SettlementData, b: BuildingData, free: bool, tick: int) -> Dict[str, int]:
     if b.status == "under_construction" or b.condition >= REPAIRABLE_BELOW:
         raise ValueError(f"{b.name} does not need repairs.")
+    if (b.x, b.y) in ss.breached_tiles:
+        raise ValueError(f"{b.name} cannot be repaired while it is under attack.")
     cost = {} if free else repair_cost(ss, b)
     if cost and not spend_settlement_materials(s, cost, ledger=ss.ledger, is_maintenance=True):
         need = ", ".join(f"{q} more {m}" for m, q in _shortfall(s, cost).items())

@@ -5,6 +5,7 @@
 import * as THREE from "three";
 import { MapControls } from "three/examples/jsm/controls/MapControls.js";
 import type {
+  ArmyView,
   BuildingData,
   CaravanData,
   CompactMarker,
@@ -15,11 +16,12 @@ import type {
   SettlementData,
   SpeciesConfig,
   TileData,
+  TowerShot,
   UnclaimedEstateMarker,
   WildlifeMarker,
 } from "../types/simulation";
 import { SETTLEMENT_TIER_COLORS } from "../utils/mapColors";
-import { buildingGeometry, siteGeometry, BUILDING_MODELS } from "./buildingModels";
+import { buildingGeometry, siteGeometry, BUILDING_MODELS, WALL_ARMS } from "./buildingModels";
 import { isLandscapeLayer, terrainColor } from "./colors";
 import { paintOverlay, type OverlayInput } from "./overlay";
 import { box, cone, merge, paint, pyramid, tube } from "./primitives";
@@ -53,25 +55,33 @@ export interface MarkerInput {
 export type PickResult =
   | { kind: "settlement"; id: string }
   | { kind: "citizen"; id: string; x: number; y: number }
+  | { kind: "army"; id: string; x: number; y: number }
   | { kind: "tile"; x: number; y: number };
 
 /** What the player is about to place. The ghost follows the pointer; highlighted tiles are legal spots. */
 export interface BuildTool {
-  model: string;
+  /** Null when only a place is being chosen. */
+  model: string | null;
   highlight: Array<[number, number]>;
+  /** A wall being drawn: x, y and whether that tile can hold it. */
+  line?: Array<[number, number, boolean]>;
   canPlace: (x: number, y: number) => boolean;
 }
 
 export interface SceneCallbacks {
   onPick: (hit: PickResult, keepTool: boolean) => void;
-  /** Right click without dragging: put the current build tool away. */
-  onCancelTool: () => void;
+  /** Right click without dragging. */
+  onRightClick: (hit: PickResult | null) => void;
   onHover: (tile: { x: number; y: number } | null) => void;
   /** Zoom relative to the fitted view (1 = whole map) and compass bearing in degrees. */
   onView: (zoom: number, bearingDeg: number) => void;
   onFps: (fps: number) => void;
 }
 
+const WALL_TYPES = new Set(["palisade", "stone_wall", "gate"]);
+/** The largest city reaches 11 tiles out for walls, which is under 400 tiles. */
+const MAX_SPOTS = 512;
+const MAX_LINE = 64;
 const DEFAULT_TILT = 0.86; // radians from vertical
 const MAX_TILT = 1.33;
 
@@ -92,6 +102,15 @@ const roofGeometry = () => {
 const tentGeometry = () => cone(0.17, 0.26, 5, 0, -0.02, 0, "#FFFFFF");
 const pawnGeometry = () =>
   merge([cone(0.1, 0.27, 7, 0, 0, 0, "#FFFFFF"), paint(new THREE.IcosahedronGeometry(0.062, 1).translate(0, 0.28, 0), "#FFF4E4")]);
+const soldierGeometry = () =>
+  merge([
+    cone(0.085, 0.25, 7, 0, 0, 0, "#FFFFFF"),
+    paint(new THREE.IcosahedronGeometry(0.055, 1).translate(0, 0.26, 0), "#C9CDD3"),
+    box(0.014, 0.4, 0.014, 0.1, 0, 0, "#5B4330"),
+    cone(0.022, 0.06, 4, 0.1, 0.4, 0, "#E8ECF0"),
+    box(0.02, 0.12, 0.1, -0.09, 0.07, 0, "#D9B25A"),
+  ]);
+const bannerGeometry = () => merge([box(0.025, 0.78, 0.025, 0, 0, 0, "#4A3322"), box(0.3, 0.2, 0.02, 0.16, 0.56, 0, "#FFFFFF")]);
 const gemGeometry = () => paint(new THREE.OctahedronGeometry(0.17).scale(1, 1.35, 1).translate(0, 0.32, 0), "#FFFFFF");
 const beastGeometry = () => merge([box(0.2, 0.1, 0.1, 0, 0.06, 0, "#FFFFFF"), box(0.08, 0.09, 0.08, 0.12, 0.13, 0, "#E8E8E8")]);
 const cartGeometry = () => merge([box(0.3, 0.1, 0.18, 0, 0.06, 0, "#7A5630"), box(0.26, 0.13, 0.16, 0, 0.16, 0, "#FFFFFF")]);
@@ -258,6 +277,14 @@ export class WorldScene {
   private readonly crowns: Swarm;
   private readonly citizens: Swarm;
   private readonly gems: Swarm;
+  private readonly wallArms: Record<string, Swarm>;
+  private readonly soldiers: Swarm;
+  private readonly banners: Swarm;
+  private readonly line: THREE.InstancedMesh;
+  private readonly shotLines: THREE.LineSegments;
+  private armies: ArmyView[] = [];
+  private armyPos = new Map<string, THREE.Vector3>();
+  private selectedArmyId: string | null = null;
   private readonly beasts: Swarm;
   private readonly carts: Swarm;
 
@@ -326,8 +353,22 @@ export class WorldScene {
     this.spots = new THREE.InstancedMesh(
       new THREE.PlaneGeometry(0.9, 0.9).rotateX(-Math.PI / 2),
       new THREE.MeshBasicMaterial({ color: "#6BE38A", transparent: true, opacity: 0.3, depthTest: false }),
-      256
+      MAX_SPOTS
     );
+    this.line = new THREE.InstancedMesh(
+      new THREE.BoxGeometry(0.8, 0.3, 0.8).translate(0, 0.15, 0),
+      new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.6, depthTest: false }),
+      MAX_LINE
+    );
+    this.line.setColorAt(0, new THREE.Color());
+    this.line.count = 0;
+    this.line.frustumCulled = false;
+    this.line.renderOrder = 4;
+    this.shotLines = new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: "#FFE27A", depthTest: false, transparent: true }));
+    this.shotLines.frustumCulled = false;
+    this.shotLines.renderOrder = 5;
+    this.scene.add(this.line, this.shotLines);
+    this.wallArms = Object.fromEntries(Object.entries(WALL_ARMS).map(([t, make]) => [t, new Swarm(this.scene, make(), this.solid, true)]));
     this.spots.count = 0;
     this.spots.frustumCulled = false;
     this.spots.renderOrder = 3;
@@ -343,6 +384,8 @@ export class WorldScene {
     );
     this.crowns = new Swarm(this.scene, paint(new THREE.OctahedronGeometry(0.13).scale(1, 1.6, 1), "#FFFFFF"), new THREE.MeshBasicMaterial({ vertexColors: true }), false);
     this.citizens = new Swarm(this.scene, pawnGeometry(), this.pawn, false);
+    this.soldiers = new Swarm(this.scene, soldierGeometry(), this.pawn, false);
+    this.banners = new Swarm(this.scene, bannerGeometry(), this.pawn, false);
     this.gems = new Swarm(this.scene, gemGeometry(), this.pawn, false);
     this.beasts = new Swarm(this.scene, beastGeometry(), this.pawn, false);
     this.carts = new Swarm(this.scene, cartGeometry(), this.pawn, false);
@@ -664,10 +707,18 @@ export class WorldScene {
       for (const h of settlementHouses(s.id, s.tier, s.x, s.y)) if (dry(h) && !built.has(Math.floor(h.ty) * hf.width + Math.floor(h.tx))) list.push([h, roofColor(s.tier)]);
     }
     for (const swarm of [...Object.values(this.buildings), this.sites]) swarm.begin(buildings.length);
+    for (const swarm of Object.values(this.wallArms)) swarm.begin(buildings.length * 4);
+    const wallTiles = new Set(
+      buildings.filter((b) => b.status !== "abandoned" && WALL_TYPES.has(b.building_type)).map((b) => b.y * hf.width + b.x)
+    );
     if (showInfra) {
       for (const b of buildings) {
         const model = this.buildings[b.building_type];
         if (b.status === "abandoned" || !model) continue;
+        if (WALL_TYPES.has(b.building_type)) {
+          this.addWall(b, model, wallTiles);
+          continue;
+        }
         const seed = hashString(b.id);
         const [x, y, z] = this.ground(b.x + 0.5, b.y + 0.5);
         // Quarter turns with a little wobble look settled rather than stamped.
@@ -683,7 +734,7 @@ export class WorldScene {
         }
       }
     }
-    for (const swarm of [...Object.values(this.buildings), this.sites]) swarm.end();
+    for (const swarm of [...Object.values(this.buildings), ...Object.values(this.wallArms), this.sites]) swarm.end();
     this.tents.begin(tents.length);
     for (const [t, c] of tents) this.place(this.tents, t, c, 0.9);
     this.tents.end();
@@ -721,12 +772,77 @@ export class WorldScene {
     this.invalidate();
   }
 
+  /** A wall reaches out to every wall next to it, so a drawn line stands as one. */
+  private addWall(b: BuildingData, model: Swarm, wallTiles: Set<number>): void {
+    const w = this.hf!.width;
+    const [x, y, z] = this.ground(b.x + 0.5, b.y + 0.5);
+    const joins = [[1, 0], [0, -1], [-1, 0], [0, 1]].map(([dx, dy]) => {
+      const nx = b.x + dx;
+      return nx >= 0 && nx < w && wallTiles.has((b.y + dy) * w + nx);
+    });
+    const site = b.status === "under_construction";
+    const rise = site ? 0.3 + 0.6 * Math.min(1, b.work_progress / Math.max(1, b.work_required)) : 0.55 + 0.45 * b.condition;
+    const color = site ? "#D8B88A" : b.condition < 0.45 ? "#A8766A" : "#FFFFFF";
+    if (b.building_type === "gate") {
+      // A gate stands in line with the wall it closes.
+      const upright = (joins[1] || joins[3]) && !(joins[0] || joins[2]);
+      model.add(x, y, z, 1, upright ? Math.PI / 2 : 0, color, 1, rise);
+      return;
+    }
+    model.add(x, y, z, 1, 0, color, 1, rise);
+    joins.forEach((on, i) => on && this.wallArms[b.building_type].add(x, y, z, 1, i * (Math.PI / 2), color, 1, rise));
+  }
+
+  setArmies(armies: ArmyView[], shots: TowerShot[], selectedId: string | null): void {
+    if (!this.hf) return;
+    this.armies = armies;
+    this.selectedArmyId = selectedId;
+    this.armyPos.clear();
+    const figures = (a: ArmyView) => Math.min(16, a.count);
+    this.soldiers.begin(armies.reduce((n, a) => n + figures(a), 0));
+    this.banners.begin(armies.length);
+    const used = new Map<string, number>();
+    for (const a of armies) {
+      // Armies gather just outside a city's centre, and side by side when they share a tile.
+      const at = `${a.x},${a.y}`;
+      const nth = used.get(at) ?? 0;
+      used.set(at, nth + 1);
+      const inTown = this.settlements.some((s) => s.x === a.x && s.y === a.y);
+      const cx = a.x + 0.5 + (inTown ? 1.35 : 0) + nth * 0.5;
+      const cy = a.y + 0.5 + (inTown ? 1.35 : 0);
+      const color = a.side === "raiders" ? "#B3261E" : a.id === selectedId ? "#FFD84D" : "#4C8FE0";
+      const n = figures(a);
+      const row = Math.ceil(Math.sqrt(n));
+      for (let i = 0; i < n; i += 1) {
+        const [x, y, z] = this.ground(cx + ((i % row) - (row - 1) / 2) * 0.23, cy + (Math.floor(i / row) - (row - 1) / 2) * 0.23);
+        this.soldiers.add(x, y, z, 1, 0, a.side === "raiders" ? "#7A2620" : "#5B86B8");
+      }
+      const [x, y, z] = this.ground(cx, cy);
+      this.banners.add(x, y, z, 1.1, 0, color);
+      this.armyPos.set(a.id, new THREE.Vector3(x, y, z));
+    }
+    this.soldiers.end();
+    this.banners.end();
+    const points = shots.flatMap(([x0, y0, x1, y1]) => {
+      const [ax, ay, az] = this.ground(x0 + 0.5, y0 + 0.5);
+      const [bx, by, bz] = this.ground(x1 + 0.5, y1 + 0.5);
+      return [ax, ay + 0.85, az, bx, by + 0.25, bz];
+    });
+    this.shotLines.geometry.dispose();
+    this.shotLines.geometry = new THREE.BufferGeometry();
+    this.shotLines.geometry.setAttribute("position", new THREE.Float32BufferAttribute(points, 3));
+    this.shotLines.visible = points.length > 0;
+    this.syncLabels();
+    this.invalidate();
+  }
+
   setMarkers(input: MarkerInput): void {
     const hf = this.hf;
     if (!hf) return;
     this.citizenPicks = [];
     this.beam.visible = false;
-    const list = input.showCitizens ? input.markers : [];
+    // Soldiers are drawn with their army.
+    const list = input.showCitizens ? input.markers.filter((m) => !m[5].startsWith("soldier_")) : [];
     const stack = new Map<number, number>();
     this.citizens.begin(list.length);
     for (const m of list) {
@@ -792,7 +908,7 @@ export class WorldScene {
     this.tool = tool;
     this.canvas.style.cursor = tool ? "crosshair" : "";
     this.labelLayer.classList.toggle("is-placing", Boolean(tool));
-    const spots = hf && tool ? tool.highlight.slice(0, 256) : [];
+    const spots = hf && tool ? tool.highlight.slice(0, MAX_SPOTS) : [];
     const m = new THREE.Matrix4();
     spots.forEach(([x, y], i) => {
       const [px, py, pz] = this.ground(x + 0.5, y + 0.5);
@@ -800,7 +916,15 @@ export class WorldScene {
     });
     this.spots.count = spots.length;
     this.spots.instanceMatrix.needsUpdate = true;
-    if (tool) {
+    const line = hf && tool?.line ? tool.line.slice(0, MAX_LINE) : [];
+    line.forEach(([x, y, ok], i) => {
+      this.line.setMatrixAt(i, m.makeTranslation(...this.ground(x + 0.5, y + 0.5)));
+      this.line.setColorAt(i, new THREE.Color(ok ? "#FFD84D" : "#FF5A4E"));
+    });
+    this.line.count = line.length;
+    this.line.instanceMatrix.needsUpdate = true;
+    if (this.line.instanceColor) this.line.instanceColor.needsUpdate = true;
+    if (tool?.model) {
       let geo = this.ghostModels.get(tool.model);
       if (!geo) {
         geo = tool.model in BUILDING_MODELS ? buildingGeometry(tool.model) : landmarkGeometry("village");
@@ -814,7 +938,7 @@ export class WorldScene {
 
   private moveGhost(tile: { x: number; y: number } | null): void {
     const ok = Boolean(tile && this.tool?.canPlace(tile.x, tile.y));
-    this.ghost.visible = Boolean(tile && this.tool);
+    this.ghost.visible = Boolean(tile && this.tool?.model && !this.tool.line);
     (this.hoverLine.material as THREE.LineBasicMaterial).color.set(!this.tool ? "#FFFFFF" : ok ? "#6BE38A" : "#FF5A4E");
     if (!tile || !this.tool) return;
     this.ghost.position.set(...this.ground(tile.x + 0.5, tile.y + 0.5));
@@ -926,7 +1050,7 @@ export class WorldScene {
     this.flight = null;
   };
   private readonly onPointerDown = (e: PointerEvent) => {
-    this.down = e.button === 0 || (e.button === 2 && this.tool) ? { x: e.clientX, y: e.clientY } : null;
+    this.down = e.button === 0 || e.button === 2 ? { x: e.clientX, y: e.clientY } : null;
   };
   private readonly onPointerMove = (e: PointerEvent) => {
     this.hoverAt = e.buttons === 0 ? { x: e.clientX, y: e.clientY } : null;
@@ -940,7 +1064,7 @@ export class WorldScene {
     this.down = null;
     if (!start || Math.hypot(e.clientX - start.x, e.clientY - start.y) > 4) return;
     if (e.button === 2) {
-      this.callbacks.onCancelTool();
+      this.callbacks.onRightClick(this.pick(e.clientX, e.clientY));
       return;
     }
     const hit = this.pick(e.clientX, e.clientY);
@@ -979,6 +1103,8 @@ export class WorldScene {
     };
     const soul = nearest(this.citizenPicks, (c) => c.pos, 9);
     const town = nearest(this.settlements, (s) => new THREE.Vector3(...this.ground(s.x + 0.5, s.y + 0.5)), 16);
+    const army = nearest(this.armies, (a) => this.tmp.copy(this.armyPos.get(a.id)!), 16);
+    if (army) return { kind: "army", id: army.id, x: army.x, y: army.y };
     if (town) return { kind: "settlement", id: town.id };
     if (soul) return { kind: "citizen", id: soul.id, x: soul.x, y: soul.y };
     return tile ? { kind: "tile", ...tile } : null;
@@ -1027,29 +1153,52 @@ export class WorldScene {
     this.invalidate();
   }
 
+  private makeLabel(id: string, hit: () => PickResult): Label {
+    const el = document.createElement("button");
+    el.type = "button";
+    el.tabIndex = -1;
+    el.addEventListener("click", () => this.callbacks.onPick(hit(), false));
+    el.addEventListener("contextmenu", (e) => {
+      e.preventDefault();
+      this.callbacks.onRightClick(hit());
+    });
+    this.labelLayer.append(el);
+    const label: Label = { el, text: "", width: 0, priority: 0, pos: new THREE.Vector3() };
+    this.labels.set(id, label);
+    return label;
+  }
+
+  private setLabelText(label: Label, text: string): void {
+    if (text === label.text) return;
+    label.text = text;
+    label.el.textContent = text;
+    label.width = 0;
+  }
+
   private syncLabels(): void {
     const seen = new Set<string>();
+    for (const a of this.armies) {
+      seen.add(a.id);
+      const label = this.labels.get(a.id) ?? this.makeLabel(a.id, () => {
+        const now = this.armies.find((it) => it.id === a.id) ?? a;
+        return { kind: "army", id: now.id, x: now.x, y: now.y };
+      });
+      const raiders = a.side === "raiders";
+      const chosen = a.id === this.selectedArmyId;
+      label.el.className = `map3d-label is-army${raiders ? " is-raiders" : ""}${chosen ? " is-selected" : ""}`;
+      this.setLabelText(label, `⚔ ${a.name} · ${a.count}`);
+      label.priority = (raiders ? 2e6 : 5e4) + (chosen ? 1e6 : 0) + a.count;
+      const p = this.armyPos.get(a.id)!;
+      label.pos.set(p.x, p.y + 1.05, p.z);
+    }
     for (const s of this.settlements) {
       seen.add(s.id);
       const ruined = s.status === "abandoned";
-      let label = this.labels.get(s.id);
-      if (!label) {
-        const el = document.createElement("button");
-        el.type = "button";
-        el.tabIndex = -1;
-        el.addEventListener("click", () => this.callbacks.onPick({ kind: "settlement", id: s.id }, false));
-        this.labelLayer.append(el);
-        label = { el, text: "", width: 0, priority: 0, pos: new THREE.Vector3() };
-        this.labels.set(s.id, label);
-      }
+      const label = this.labels.get(s.id) ?? this.makeLabel(s.id, () => ({ kind: "settlement", id: s.id }));
       const selected = s.id === this.selectedSettlementId;
       label.el.className = `map3d-label${s.is_capital && !ruined ? " is-capital" : ""}${ruined ? " is-ruin" : ""}${selected ? " is-selected" : ""}`;
       const text = ruined ? `${s.name} · ruins` : `${s.name} · ${s.resident_count}`;
-      if (text !== label.text) {
-        label.text = text;
-        label.el.textContent = text;
-        label.width = 0;
-      }
+      this.setLabelText(label, text);
       label.priority = (selected ? 1e7 : 0) + (ruined ? 0 : 1e5) + (s.is_capital ? 1e6 : 0) + s.resident_count;
       const [x, y, z] = this.ground(s.x + 0.5, s.y + 0.5);
       label.pos.set(x, y + (s.tier === "city" ? 1.3 : s.tier === "town" ? 1.05 : 0.7), z);

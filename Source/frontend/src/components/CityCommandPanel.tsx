@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState } from "react";
-import { ArrowUp, Check, Hammer, MapPin, Minus, Pencil, Play, Plus, Trash2, UserPlus, Users, Wrench, X } from "lucide-react";
-import { BUILD_KEYS, BUILD_SLOTS, CITY_JOBS, GOODS_LABELS, formatGoods, whyNot } from "../city/catalog";
+import { ArrowUp, Check, Flag, Hammer, Home, MapPin, Minus, Pencil, Play, Plus, Shield, Swords, Trash2, UserPlus, Users, Wrench, X } from "lucide-react";
+import { BUILD_KEYS, CITY_JOBS, CITY_PAGES, GOODS_LABELS, formatGoods, slotLabel, slotsFor, whyNot } from "../city/catalog";
 import type { CityBuilder } from "../city/useCityBuilder";
-import type { CityBuildOptions, CityJob, SettlementData, SettlementTierType } from "../types/simulation";
+import type { ArmyView, CityBuildOptions, CityJob, SettlementData, SettlementTierType } from "../types/simulation";
 import { SETTLEMENT_TIER_LABELS } from "../utils/mapColors";
 
 interface CityCommandPanelProps {
   builder: CityBuilder;
   running: boolean;
+  tick: number;
   onToggleRun: () => void;
   onSelectSettlement: (id: string) => void;
   onFocusMap: (x: number, y: number) => void;
@@ -30,14 +31,37 @@ function Cost({ cost, missing }: { cost: Record<string, number>; missing?: Recor
 }
 
 /** Command deck shown instead of the chronicle while the player builds. */
-export function CityCommandPanel({ builder: b, running, onToggleRun, onSelectSettlement, onFocusMap }: CityCommandPanelProps) {
+export function CityCommandPanel({ builder: b, running, tick, onToggleRun, onSelectSettlement, onFocusMap }: CityCommandPanelProps) {
   const { city } = b;
   return (
     <section className="city-deck" aria-label="City builder">
       <div className="city-bar">
-        <strong className="city-bar-title">
-          <Hammer size={14} /> Build
-        </strong>
+        {city && b.unlocked ? (
+          <div className="city-tabs" role="tablist" aria-label="City pages">
+            {CITY_PAGES.map(({ id, label }, i) => (
+              <button
+                key={id}
+                type="button"
+                role="tab"
+                aria-selected={b.page === id}
+                className={`city-tab ${b.page === id ? "is-on" : ""}`}
+                title={`${label} (${i + 1})`}
+                onClick={(e) => {
+                  e.currentTarget.blur();
+                  b.setPage(id);
+                }}
+              >
+                {id === "town" ? <Hammer size={13} /> : id === "defence" ? <Shield size={13} /> : <Swords size={13} />}
+                {label}
+                {id === "army" && b.raiders.length > 0 && <span className="city-alert" title="Raiders are coming">!</span>}
+              </button>
+            ))}
+          </div>
+        ) : (
+          <strong className="city-bar-title">
+            <Hammer size={14} /> Build
+          </strong>
+        )}
         {city && b.unlocked ? <Resources city={city} /> : <span className="city-bar-fill" />}
         {b.unlocked && (
           <label className="city-check" title="Build instantly without materials, and bring settlers for free">
@@ -65,6 +89,8 @@ export function CityCommandPanel({ builder: b, running, onToggleRun, onSelectSet
           {city && <CityColumn key={city.id} builder={b} city={city} onSelectSettlement={onSelectSettlement} onFocusMap={onFocusMap} />}
           {b.tool?.kind === "found" ? (
             <FoundColumn builder={b} />
+          ) : city && b.page === "army" ? (
+            <ArmyColumns builder={b} city={city} tick={tick} onFocusMap={onFocusMap} />
           ) : b.selectedBuilding ? (
             <BuildingColumn key={b.selectedBuilding.id} builder={b} />
           ) : city ? (
@@ -77,7 +103,7 @@ export function CityCommandPanel({ builder: b, running, onToggleRun, onSelectSet
               </button>
             </div>
           )}
-          {city && <VillagerColumn key={`${city.id}-v`} builder={b} city={city} />}
+          {city && (b.page !== "army" || b.tool?.kind === "found") && <VillagerColumn key={`${city.id}-v`} builder={b} city={city} />}
         </div>
       )}
     </section>
@@ -212,13 +238,14 @@ function BuildColumn({ builder: b, running, onToggleRun }: { builder: CityBuilde
   const [hover, setHover] = useState<string | null>(null);
   const type = hover ?? (b.tool?.kind === "place" ? b.tool.type : null);
   const option = b.options?.options.find((o) => o.building_type === type);
-  const label = BUILD_SLOTS.find((s) => s.type === type)?.label;
+  const label = type ? slotLabel(type) : undefined;
+  const slots = slotsFor(b.page);
   const reason = type && b.options ? whyNot(option) : null;
   const sites = b.cityBuildings.filter((x) => x.status === "under_construction").length;
   return (
     <div className="city-col city-col-build">
-      <div className="city-grid" onMouseLeave={() => setHover(null)}>
-        {BUILD_SLOTS.map(({ type: t, label: name, icon: Icon }, i) => {
+      <div className={`city-grid ${b.page === "defence" ? "is-row" : ""}`} onMouseLeave={() => setHover(null)}>
+        {slots.map(({ type: t, label: name, icon: Icon }, i) => {
           const o = b.options?.options.find((it) => it.building_type === t);
           const off = !b.options || whyNot(o) !== null;
           const on = b.tool?.kind === "place" && b.tool.type === t;
@@ -249,11 +276,25 @@ function BuildColumn({ builder: b, running, onToggleRun }: { builder: CityBuilde
         {type && option ? (
           <>
             <strong>{label}</strong>
-            <Cost cost={option.cost} missing={option.missing} />
+            {b.wallPlan && !hover ? (
+              <span className="city-costs">
+                <span className="city-cost">
+                  {b.wallPlan.sections} {b.wallPlan.sections === 1 ? "section" : "sections"}
+                </span>
+                <Cost cost={b.wallPlan.cost} />
+              </span>
+            ) : (
+              <Cost cost={option.cost} missing={option.missing} />
+            )}
             {reason ? (
               <span className="text-amber">{reason}</span>
             ) : b.tool?.kind === "place" && !hover ? (
-              <span className="muted">Click a green tile. Shift places more, right-click cancels.</span>
+              <span className="muted">
+                {b.wallStart ? "Click where the wall should end. Hold Shift to carry on around the corner."
+                : b.tool.type === "gate" ? "Click a green tile. Gates also fit into walls and onto roads."
+                : b.wallTool ? "Click where the wall should start."
+                : "Click a green tile. Shift places more, right-click cancels."}
+              </span>
             ) : (
               <span className="city-desc">{option.description}</span>
             )}
@@ -275,9 +316,18 @@ function BuildColumn({ builder: b, running, onToggleRun }: { builder: CityBuilde
           </>
         ) : (
           <>
-            <strong>{sites > 0 ? `Building ${sites} ${sites === 1 ? "site" : "sites"}` : "Choose a building"}</strong>
-            <span className="muted">Click a finished one on the map to repair or remove it.</span>
-            <RankGoal goal={b.options?.rank_goal ?? null} />
+            <strong>{sites > 0 ? `Building ${sites} ${sites === 1 ? "site" : "sites"}` : b.page === "defence" ? "Choose a defence" : "Choose a building"}</strong>
+            {b.page === "defence" ? (
+              <span className="muted">
+                Enemies look for a gap or a gate first, so leave one where your towers and soldiers can meet them. Your own people walk through walls
+                freely.
+              </span>
+            ) : (
+              <>
+                <span className="muted">Click a finished one on the map to repair or remove it.</span>
+                <RankGoal goal={b.options?.rank_goal ?? null} />
+              </>
+            )}
           </>
         )}
       </div>
@@ -459,6 +509,199 @@ function VillagerColumn({ builder: b, city }: { builder: CityBuilder; city: Sett
       >
         <UserPlus size={12} /> {recruitBlock ? `Add villager: ${recruitBlock.toLowerCase()}` : `Add villager (${price ? `${price} food` : "free"})`}
       </button>
+    </div>
+  );
+}
+
+/** What an army is doing, in a few words. */
+function armyStatus(a: ArmyView, tick: number): string {
+  if (a.status === "mustering") return `Training, ${Math.max(1, a.ready_tick - tick)} days left`;
+  if (a.order === "attack") {
+    if (a.siege > 0) return `Besieging ${a.target_name}, ${Math.round(a.siege * 100)}%`;
+    return a.status === "fighting" ? `Fighting ${a.target_name}` : `Marching on ${a.target_name}`;
+  }
+  if (a.status === "fighting") return "Fighting raiders";
+  if (a.order === "return") return "Heading home";
+  return a.status === "marching" ? "Marching" : "On guard";
+}
+
+const UNIT_LABELS: Record<string, [string, string]> = {
+  spearman: ["spearman", "spearmen"], archer: ["archer", "archers"], swordsman: ["swordsman", "swordsmen"],
+};
+const unitText = (units: Record<string, number>) =>
+  Object.entries(units).map(([u, n]) => `${n} ${UNIT_LABELS[u]?.[n === 1 ? 0 : 1] ?? u}`).join(", ");
+
+function ArmyColumns({
+  builder: b,
+  city,
+  tick,
+  onFocusMap,
+}: {
+  builder: CityBuilder;
+  city: SettlementData;
+  tick: number;
+  onFocusMap: (x: number, y: number) => void;
+}) {
+  const [disbanding, setDisbanding] = useState<string | null>(null);
+  const a = b.selectedArmy;
+  const sending = b.tool?.kind === "send";
+  const home = a && Math.max(Math.abs(a.x - city.x), Math.abs(a.y - city.y)) <= 2;
+  if (b.siege) {
+    const { army, city: target } = b.siege;
+    return (
+      <div className="city-notice">
+        <p>
+          <strong>Attack {target.name}?</strong> This starts a war. {army.name} will break through its walls and lay siege until it falls or you call them
+          back. People on both sides can die.
+        </p>
+        <div className="city-row">
+          <button type="button" className="btn btn-xs btn-danger" onClick={() => void b.command(army, "go", target.x, target.y, true)}>
+            <Swords size={12} /> Attack {target.name}
+          </button>
+          <button type="button" className="btn btn-xs btn-subtle" onClick={() => void b.command(army, "go", target.x, target.y)}>
+            Just march there
+          </button>
+          <button type="button" className="btn btn-xs btn-subtle" onClick={() => b.setSiege(null)}>
+            Cancel
+          </button>
+        </div>
+      </div>
+    );
+  }
+  return (
+    <>
+      <div className="city-col city-col-armies">
+        {b.raiders.map((r) => (
+          <button key={r.id} type="button" className="city-army is-raiders" onClick={() => onFocusMap(r.x, r.y)} title="Show on the map">
+            <Swords size={13} />
+            <strong>
+              {r.count} {r.count === 1 ? "raider" : "raiders"}
+            </strong>
+            <span>
+              {r.siege > 0 ? "plundering the city!"
+              : r.status === "fighting" ? "in battle"
+              : `${Math.max(Math.abs(r.x - city.x), Math.abs(r.y - city.y))} tiles away`}
+            </span>
+          </button>
+        ))}
+        {b.armies.map((x) => (
+          <button
+            key={x.id}
+            type="button"
+            className={`city-army ${x.id === a?.id ? "is-on" : ""}`}
+            aria-pressed={x.id === a?.id}
+            title={`${unitText(x.units)} · strength ${x.power} · ${x.kills} beaten, ${x.losses} lost`}
+            onClick={() => {
+              b.setSelectedArmyId(x.id);
+              onFocusMap(x.x, x.y);
+            }}
+          >
+            <Flag size={13} />
+            <span className="city-army-text">
+              <strong>{x.name}</strong>
+              <span>{unitText(x.units)}</span>
+            </span>
+            <span className="city-army-status">{armyStatus(x, tick)}</span>
+            <span className="meter-track" title={`Health ${Math.round(x.health * 100)}%`}>
+              <span className="meter-fill" style={{ width: `${Math.round(x.health * 100)}%`, backgroundColor: x.health < 0.45 ? "#EF4444" : "#34D399" }} />
+            </span>
+          </button>
+        ))}
+        {a ? (
+          <>
+            <div className="city-row city-actions">
+              <button
+                type="button"
+                className={`btn btn-xs ${sending ? "btn-gold" : "btn-subtle"}`}
+                aria-pressed={sending}
+                onClick={() => b.setTool(sending ? null : { kind: "send" })}
+                title="Then click a place, a monster, raiders or another city"
+              >
+                <MapPin size={12} /> Send
+              </button>
+              <button type="button" className="btn btn-xs btn-subtle" onClick={() => void b.command(a, "stop")}>
+                <Shield size={12} /> Hold here
+              </button>
+              <button type="button" className="btn btn-xs btn-subtle" disabled={Boolean(home) && a.order === "guard"} onClick={() => void b.command(a, "return")}>
+                <Home size={12} /> Go home
+              </button>
+              <button
+                type="button"
+                className={`btn btn-xs ${disbanding === a.id ? "btn-danger" : "btn-subtle"}`}
+                disabled={!home}
+                title={home ? "Soldiers become villagers again" : "Bring them home first"}
+                onBlur={() => setDisbanding(null)}
+                onClick={() => {
+                  if (disbanding !== a.id) return setDisbanding(a.id);
+                  setDisbanding(null);
+                  void b.order({ intervention_type: "disband_army", target_settlement_id: city.id, army_id: a.id });
+                }}
+              >
+                <Trash2 size={12} /> {disbanding === a.id ? "Confirm" : "Disband"}
+              </button>
+            </div>
+            <span className="muted city-small">
+              {sending ? "Click where they should go: a place, a monster, raiders or another city."
+              : a.note || (home ? "Right-click the map to send them. Hurt soldiers heal at home." : `Carrying ${a.food} food and ${a.water} water.`)}
+            </span>
+          </>
+        ) : (
+          <div className="city-empty">
+            <strong>No army yet</strong>
+            <span className="muted">Train soldiers from your own residents. They stop working while they serve, and eat from the city's stores.</span>
+          </div>
+        )}
+      </div>
+      <TrainColumn builder={b} city={city} />
+    </>
+  );
+}
+
+function TrainColumn({ builder: b, city }: { builder: CityBuilder; city: SettlementData }) {
+  const units = b.options?.units ?? [];
+  const recruits = b.options?.recruits ?? 0;
+  const block = units.length > 0 && units.every((u) => u.blocked_reason) ? units[0].blocked_reason : null;
+  const train = (unit: string, n: number) =>
+    void b.order({ intervention_type: "train_soldiers", target_settlement_id: city.id, unit_type: unit, population_count: n, army_id: b.selectedArmy?.id, free: b.free });
+  return (
+    <div className="city-col city-col-train">
+      <div className="city-row">
+        <strong>Train soldiers</strong>
+        <span className="muted city-small">{recruits} free to serve</span>
+      </div>
+      {block ? (
+        <div className="city-row city-block">
+          <span className="text-amber">{block}</span>
+          {!b.cityBuildings.some((x) => x.building_type === "barracks") && (
+            <button type="button" className="btn btn-xs btn-subtle" onClick={() => b.setPage("defence")}>
+              <Shield size={12} /> Defence page
+            </button>
+          )}
+        </div>
+      ) : (
+        units.map((u) => {
+          const most = (n: number) => u.blocked_reason === null && recruits >= n && Object.entries(u.cost).every(([m, q]) => city.reserves[m as "food"] >= q * n);
+          return (
+            <div key={u.unit} className="city-unit" title={u.blocked_reason ?? u.description}>
+              <span>{u.name}</span>
+              {u.blocked_reason ? <span className="text-amber city-small">{u.blocked_reason}</span> : <Cost cost={u.cost} missing={u.missing} />}
+              {[1, 5].map((n) => (
+                <button key={n} type="button" className="btn btn-xs btn-subtle" disabled={!most(n)} onClick={() => train(u.unit, n)} aria-label={`Train ${n} ${u.name}`}>
+                  +{n}
+                </button>
+              ))}
+            </div>
+          );
+        })
+      )}
+      <label className="city-check city-raids" title="Raids start about a season after you turn this on, and each one is bigger than the last">
+        <input
+          type="checkbox"
+          checked={city.management.raids}
+          onChange={(e) => void b.order({ intervention_type: "set_raids", target_settlement_id: city.id, raids: e.target.checked })}
+        />
+        Raiders may attack {city.name}
+      </label>
     </div>
   );
 }

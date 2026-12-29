@@ -260,6 +260,61 @@
       "min_fertility": 0.0,
       "min_base_moisture": 0.0,
       "description": "Formal collegium of magical study, spell archives, accelerated research, and masterwork enchanting (High Fantasy–Isekai)."
+    },
+    {
+      "id": "palisade",
+      "name": "Wooden Wall",
+      "category": "wall",
+      "material_costs": { "timber": 3 },
+      "work_required": 3,
+      "maintenance_cost": { "timber": 1 },
+      "wear": 0.3,
+      "max_per_settlement": 150,
+      "description": "Quick and cheap. Holds raiders up while your towers and soldiers deal with them."
+    },
+    {
+      "id": "stone_wall",
+      "name": "Stone Wall",
+      "category": "wall",
+      "material_costs": { "stone": 4 },
+      "work_required": 5,
+      "maintenance_cost": { "stone": 1 },
+      "wear": 0.15,
+      "max_per_settlement": 150,
+      "description": "Three times as strong as wood. Enemies look for another way in first."
+    },
+    {
+      "id": "gate",
+      "name": "Gate",
+      "category": "wall",
+      "material_costs": { "timber": 6, "stone": 2 },
+      "work_required": 6,
+      "maintenance_cost": { "timber": 1 },
+      "wear": 0.3,
+      "max_per_settlement": 12,
+      "description": "The only defence that can stand on a road. Easier to break than the wall around it, so guard it."
+    },
+    {
+      "id": "watchtower",
+      "name": "Watchtower",
+      "category": "military",
+      "material_costs": { "timber": 10, "stone": 10 },
+      "work_required": 14,
+      "maintenance_cost": { "timber": 1, "stone": 1 },
+      "wear": 0.6,
+      "max_per_settlement": 8,
+      "description": "Shoots at raiders, besiegers and monsters up to four tiles away."
+    },
+    {
+      "id": "barracks",
+      "name": "Barracks",
+      "category": "military",
+      "material_costs": { "timber": 18, "stone": 8 },
+      "work_required": 18,
+      "maintenance_cost": { "timber": 2 },
+      "wear": 1.0,
+      "max_per_settlement": 2,
+      "description": "Trains residents as soldiers for your armies."
     }
   ]
 }

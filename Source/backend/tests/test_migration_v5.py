@@ -211,7 +211,7 @@ def test_v05_civic_api_endpoints_and_chronicle_report(tmp_path: Path) -> None:
         reg = client.get("/api/registries")
         assert reg.status_code == 200
         body = reg.json()
-        assert len(body["buildings"]) == 15
+        assert len(body["buildings"]) == 20
         assert len(body["guild_types"]) == 9
         assert len(body["skills"]) >= 34
         assert len(body["classes"]) >= 26

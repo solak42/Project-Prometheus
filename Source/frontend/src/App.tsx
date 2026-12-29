@@ -56,7 +56,9 @@ import type {
   MapFrameRevisions,
   MonsterMarker,
   OtherworldSummary,
+  ArmyView,
   PartyMarker,
+  TowerShot,
   PerformanceTelemetry,
   PolityData,
   PopulationHistoryPoint,
@@ -272,6 +274,8 @@ export function App() {
   const [wildlifeMarkers, setWildlifeMarkers] = useState<WildlifeMarker[]>([]);
   const [monsterMarkers, setMonsterMarkers] = useState<MonsterMarker[]>([]);
   const [partyMarkers, setPartyMarkers] = useState<PartyMarker[]>([]);
+  const [armies, setArmies] = useState<ArmyView[]>([]);
+  const [towerShots, setTowerShots] = useState<TowerShot[]>([]);
   const [threatGrid, setThreatGrid] = useState<number[] | null>(null);
   const [labyrinthMarker, setLabyrinthMarker] = useState<LabyrinthMarker | null>(null);
   const [disasters, setDisasters] = useState<WorldDisasterData[]>([]);
@@ -430,6 +434,8 @@ export function App() {
         setWildlifeMarkers([]);
         setMonsterMarkers([]);
         setPartyMarkers([]);
+        setArmies([]);
+        setTowerShots([]);
         setThreatGrid(null);
         setLabyrinthMarker(null);
         setDisasters([]);
@@ -492,6 +498,8 @@ export function App() {
           .filter((m) => m.status === "alive" && !m.dungeon_id)
           .map((m) => [m.id, m.x, m.y, m.species_id, m.threat_rank, m.name, m.color])
       );
+      setArmies(state.armies ?? []);
+      setTowerShots([]);
       setPartyMarkers(
         (state.parties ?? [])
           .filter((p) => p.status !== "disbanded")
@@ -585,6 +593,10 @@ export function App() {
         if (frame.wildlife_markers) setWildlifeMarkers(frame.wildlife_markers);
         if (frame.monster_markers) setMonsterMarkers(frame.monster_markers);
         if (frame.party_markers) setPartyMarkers(frame.party_markers);
+        // Most worlds have no armies: keep the same empty list so nothing redraws for it.
+        const { armies: marching = [], tower_shots: shots = [] } = frame;
+        setArmies((old) => (old.length === 0 && marching.length === 0 ? old : marching));
+        setTowerShots((old) => (old.length === 0 && shots.length === 0 ? old : shots));
         if (frame.threat_grid !== undefined) setThreatGrid(frame.threat_grid ?? null);
         if (frame.labyrinth_marker !== undefined) setLabyrinthMarker(frame.labyrinth_marker ?? null);
         if (frame.disasters) setDisasters(frame.disasters);
@@ -1020,6 +1032,7 @@ export function App() {
     tiles,
     settlements,
     buildings,
+    armies,
     selectedSettlementId,
     suspended: anyModalOpen,
     onSelectSettlement: handleSelectSettlementFromMap,
@@ -1212,6 +1225,8 @@ export function App() {
               wildlifeMarkers={wildlifeMarkers}
               monsterMarkers={monsterMarkers}
               partyMarkers={partyMarkers}
+              armies={armies}
+              towerShots={towerShots}
               threatGrid={threatGrid}
               labyrinthMarker={labyrinthMarker}
               disasters={disasters}
@@ -1244,6 +1259,7 @@ export function App() {
             <CityCommandPanel
               builder={builder}
               running={clock.running}
+              tick={clock.tick}
               onToggleRun={() => void handleToggleRun()}
               onSelectSettlement={handleSelectSettlementFromMap}
               onFocusMap={focusCity}

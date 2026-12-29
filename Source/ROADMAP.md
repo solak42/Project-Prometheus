@@ -78,4 +78,5 @@ Project Prometheus is developed incrementally in versioned milestones. Each mile
 ## V1.1 Sovereign Worlds *(In Development, `v1.1.0-dev`)*
 - **3D World Map** and a rebalanced map workspace.
 - **Player City Building**: found and manage cities, place buildings, assign villagers, and grow through the city ranks.
-- Not yet included: walls, towers and player-commanded armies.
+- **Walls, Towers & Armies**: draw walls, build gates, watchtowers and barracks, command armies of residents, face optional raids, hunt monsters and capture cities.
+- Not yet included: kingdoms that build walls or raise armies on their own, ships and cavalry.

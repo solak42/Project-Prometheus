@@ -289,3 +289,13 @@ CREATE TABLE IF NOT EXISTS world_events (
 - `GET /api/worlds/active/settlements/{id}/build-options?free=` returns allowed buildings, valid tiles, costs, refunds and the rank goal.
 - Schema v12 adds `settlements.management_json`, `buildings.player_ordered` and `buildings.materials_paid_json`.
 - Frontend: `src/city/useCityBuilder.ts` (selection, hotkeys, orders), `CityCommandPanel.tsx` (deck), `map3d/buildingModels.ts` (models). It displays server decisions and holds no rules of its own.
+
+## v1.1 — Walls, Towers & Armies
+
+- `simulation/military.py`: `MilitarySystem` holds armies and raiders and advances them once per tick from `SimulationEngine`. `WarContext` hands it the state it may change; it never imports the engine. With no armies and no raids allowed, its step returns at once without drawing random numbers.
+- Randomness comes only from the `military_v11:{tick}` stream. Armies enter `simulation_hash` only when there are any.
+- Soldiers are ordinary citizens whose `party_id` is the army id, so the citizen, migration and trade systems leave them alone while they serve.
+- Orders use `POST /api/worlds/{id}/interventions` with `place_walls`, `train_soldiers`, `command_army`, `disband_army` and `set_raids`. `build-options` also returns `units` and `recruits`; map frames carry `armies` and `tower_shots`.
+- `SimulationEngine._bury_fallen` is the single path for deaths in war, used by armies and by realm conflicts.
+- Schema v13 adds the `armies` table and keys `road_segments` and `faction_conflicts` by `(world_id, id)`.
+- Frontend: walls are drawn as posts plus arms towards neighbouring walls (`WALL_ARMS`); armies, banners and tower shots are drawn by `WorldScene.setArmies`.

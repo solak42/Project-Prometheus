@@ -155,6 +155,7 @@ from app.simulation.guilds import GuildRegistry, GuildSystem
 from app.simulation.hall_of_legends import HallOfLegendsSystem
 from app.simulation.interventions import ObserverInterventionSystem
 from app.simulation.magic import MagicRegistry, MagicSystem
+from app.simulation.military import MilitarySystem, WarContext
 from app.simulation.mana import ManaSystem
 from app.simulation.narration import ChronicleNarrator
 from app.simulation.ollama_client import LocalOllamaClient
@@ -254,6 +255,11 @@ _CITY_ACTIONS = frozenset(
         "recruit_settlers",
         "rename_settlement",
         "set_auto_build",
+        "place_walls",
+        "train_soldiers",
+        "command_army",
+        "disband_army",
+        "set_raids",
     }
 )
 
@@ -293,6 +299,7 @@ class SimulationEngine:
         self._dungeon_system = DungeonSystem(self._dungeon_registry)
         self._diplomacy_system = DiplomacyAndDisastersSystem(self._disaster_registry)
         self._conflict_system = CivilizationConflictSystem()
+        self._military = MilitarySystem()
         self._road_system: Optional[RoadSystem] = None
         self._otherworld_registry = OtherworldRegistry()
         self._otherworld_system = OtherworldSystem(self._otherworld_registry)
@@ -898,6 +905,7 @@ class SimulationEngine:
                 dungeon=self._dungeon,
                 diplomacy=list(self._diplomacy.values()) if self._diplomacy else None,
                 disasters=list(self._disasters.values()) if self._disasters else None,
+                armies=list(self._military.armies.values()) or None,
             )
             self._active_world = self._active_world.model_copy(
                 update={"simulation_hash": sim_hash}
@@ -1113,6 +1121,7 @@ class SimulationEngine:
         if self._road_system is not None:
             self._road_system.load_state(self._repo.load_roads(metadata.id))
         self._conflict_system.load_state(self._repo.load_conflicts(metadata.id))
+        self._military.load_state(self._repo.load_armies(metadata.id))
         self._dirty_wildlife.clear()
         self._deleted_wildlife.clear()
         self._dirty_monsters.clear()
@@ -1548,6 +1557,13 @@ class SimulationEngine:
             if conflicts_to_save:
                 self._repo.save_conflicts(self._active_world.id, conflicts_to_save)
             self._conflict_system.dirty_conflicts.clear()
+            self._repo.save_armies(
+                self._active_world.id,
+                [a for a in self._military.armies.values() if force_full or a.id in self._military.dirty],
+                self._military.deleted,
+            )
+            self._military.dirty.clear()
+            self._military.deleted.clear()
             if force_full:
                 self.refresh_hall_of_legends(persist=True)
         return saved
@@ -1806,6 +1822,7 @@ class SimulationEngine:
                 p.settlement_id for p in self._research_projects.values() if p.status == "active"
             }
 
+            self._settlement_system.breached_tiles = self._military.breached_tiles()
             if self._living_citizens:
                 citizen_events, raw_notifications, newborns, newly_deceased = (
                     self._citizen_system.step_citizens(
@@ -2014,45 +2031,6 @@ class SimulationEngine:
                         self._rev_civic += 1
 
                 # Phase E (v1.1): Abstract civilization conflicts with full inheritance & territory conservation
-                def _handle_conflict_casualty(victim: CitizenData, cause: str) -> None:
-                    victim.life_status = "deceased"
-                    victim.health = 0.0
-                    victim.death_tick = clock_state.tick
-                    victim.cause_of_death = cause
-                    victim.current_action = "deceased"
-                    victim.decision_reason = f"Fell during civilization conflict ({cause})."
-                    victim.milestones.insert(
-                        0,
-                        CitizenPersonalEvent(
-                            tick=clock_state.tick,
-                            message=f"Fell as a casualty in civilization conflict ({cause}).",
-                        ),
-                    )
-                    if self._wealth_system is not None:
-                        self._wealth_system.settle_inheritance(
-                            world_id=self._active_world.id,
-                            deceased=victim,
-                            tick=clock_state.tick,
-                            citizen_by_id=self._citizen_by_id,
-                            settlements=self._settlement_system.settlements,
-                            dirty_citizens=self._dirty_citizens,
-                            dirty_settlements=self._settlement_system.dirty_settlements,
-                            notifications=raw_notifications,
-                        )
-                    if self._citizen_system is not None:
-                        self._citizen_system.spatial.remove(victim.id)
-                    if victim.home_settlement_id and victim.home_settlement_id in self._settlement_system.residents_by_settlement:
-                        self._settlement_system.residents_by_settlement[victim.home_settlement_id] = [
-                            r for r in self._settlement_system.residents_by_settlement[victim.home_settlement_id] if r.id != victim.id
-                        ]
-                        hs = self._settlement_system.settlements.get(victim.home_settlement_id)
-                        if hs is not None:
-                            hs.resident_count = len(self._settlement_system.residents_by_settlement[victim.home_settlement_id])
-                            self._settlement_system.dirty_settlements.add(hs.id)
-                    self._living_citizens = [c for c in self._living_citizens if c.id != victim.id]
-                    self._deceased_citizens.append(victim)
-                    self._dirty_citizens.add(victim.id)
-
                 def _rebuild_territory() -> None:
                     active_s = [s for s in self._settlement_system.settlements.values() if s.status != "abandoned"]
                     self._governance_system._rebuild_territory_cells(active_s, self._active_tiles)
@@ -2071,7 +2049,9 @@ class SimulationEngine:
                     dirty_settlements=self._settlement_system.dirty_settlements,
                     dirty_polities=self._governance_system.dirty_polities,
                     dirty_citizens=self._dirty_citizens,
-                    on_citizen_casualty=_handle_conflict_casualty,
+                    on_citizen_casualty=lambda victim, cause: self._bury_fallen(
+                        victim, cause, raw_notifications, citizen_events
+                    ),
                     rebuild_territory_cb=_rebuild_territory,
                     notifications=raw_notifications,
                     global_events=citizen_events,
@@ -2098,6 +2078,14 @@ class SimulationEngine:
                     chronicle_stats=chronicle_stats,
                 )
                 self._legends_summary = self._compute_legends_summary()
+
+            # 3d. v1.1 Armies, raids and sieges (nothing to do unless the player raised some)
+            if self._active_world.awakened and self._living_citizens:
+                known_records = len(self._pending_combat_records)
+                if self._military.step(self._war_context(raw_notifications, citizen_events)):
+                    self._rev_civic += 1
+                if len(self._pending_combat_records) > known_records:
+                    self._combat_records = (self._pending_combat_records[known_records:][::-1] + self._combat_records)[:150]
 
             # 3c. v0.9 Otherworld: Rare Summoned/Transmigrated arrivals & Sanctuary Ward expiry
             if self._active_world.awakened and self._living_citizens:
@@ -3201,6 +3189,7 @@ class SimulationEngine:
         self._civic_summary = self._compute_civic_summary()
         self._economy_summary = self._compute_economy_summary()
         return WorldFullState(
+            armies=self.get_army_views(),
             world=self._active_world,
             tiles=self._active_tiles,
             clock=self._clock.snapshot(),
@@ -3282,6 +3271,8 @@ class SimulationEngine:
             wildlife_markers=wildlife_markers,
             monster_markers=monster_markers,
             party_markers=party_markers,
+            armies=self.get_army_views(),
+            tower_shots=[list(t) for t in self._military.shots],
             threat_grid=self._cached_threat_grid if self._active_world.ecosystems_initialized else None,
             labyrinth_marker=labyrinth_marker,
             disasters=[d for d in self._disasters.values() if d.status == "active"],
@@ -3368,6 +3359,8 @@ class SimulationEngine:
                 for p in self._parties.values()
                 if p.status != "disbanded"
             ],
+            "armies": self.get_army_views(),
+            "tower_shots": [list(t) for t in self._military.shots],
             "labyrinth_marker": (
                 [
                     self._dungeon.id,
@@ -3466,6 +3459,86 @@ class SimulationEngine:
             payload["notifications"] = [n.model_dump() for n in self._notifications[:120]]
 
         return payload
+
+    def get_army_views(self) -> List[Dict[str, Any]]:
+        """Armies as the player sees them: soldiers summed up by kind."""
+        out = []
+        for a in self._military.armies.values():
+            view = a.model_dump(exclude={"soldiers", "path", "world_id", "hit_points", "loot", "siege_deaths"})
+            units: Dict[str, int] = {}
+            for s in a.soldiers:
+                units[s.unit] = units.get(s.unit, 0) + 1
+            view["units"] = units
+            out.append(view)
+        return out
+
+    def _war_context(
+        self,
+        notifications: List[Tuple[NotificationCategoryType, str, str, Optional[str]]],
+        events: List[Tuple[str, str]],
+    ) -> WarContext:
+        def rebuild() -> None:
+            active = [s for s in self._settlement_system.settlements.values() if s.status != "abandoned"]
+            self._governance_system._rebuild_territory_cells(active, self._active_tiles)
+            self._rev_civic += 1
+
+        self._military.travelling = set(self._trade_system.active_caravan_by_merchant)
+        return WarContext(
+            tick=self._clock.tick,
+            world_id=self._active_world.id,
+            seed=self._active_world.seed,
+            theme=self._active_world.world_theme,
+            tiles=self._active_tiles,
+            ss=self._settlement_system,
+            citizen_by_id=self._citizen_by_id,
+            monsters=self._monsters,
+            combat=self._combat_system,
+            crafting=self._crafting_system,
+            fauna=self._fauna_system,
+            governance=self._governance_system,
+            conflicts=self._conflict_system,
+            dirty_citizens=self._dirty_citizens,
+            dirty_monsters=self._dirty_monsters,
+            dirty_tiles=self._dirty_tiles,
+            notifications=notifications,
+            events=events,
+            bury=lambda c, cause: self._bury_fallen(c, cause, notifications, events),
+            rebuild_territory=rebuild,
+            combat_records=self._pending_combat_records,
+        )
+
+    def _bury_fallen(
+        self,
+        victim: CitizenData,
+        cause: str,
+        notifications: List[Tuple[NotificationCategoryType, str, str, Optional[str]]],
+        events: List[Tuple[str, str]],
+    ) -> None:
+        """Record a death in war and settle everything the person leaves behind."""
+        tick = self._clock.tick
+        if victim.life_status == "alive":
+            victim.life_status = "deceased"
+            victim.death_tick = tick
+            victim.cause_of_death = cause
+            victim.decision_reason = f"Fell in war ({cause})."
+            victim.milestones.insert(0, CitizenPersonalEvent(tick=tick, message=f"Fell in war ({cause})."))
+        victim.health = 0.0
+        victim.current_action = "deceased"
+        self._bloodlines_system.handle_partner_death(victim, self._citizen_by_id, tick, self._dirty_citizens)
+        self._trade_system.handle_merchant_death(victim, tick, self._dirty_citizens)
+        self._wealth_system.settle_inheritance(
+            self._active_world.id, victim, self._citizen_by_id, tick, notifications, events, self._dirty_citizens
+        )
+        self._citizen_system.spatial.remove(victim.id)
+        ss = self._settlement_system
+        home = ss.settlements.get(victim.home_settlement_id or "")
+        if home is not None and home.id in ss.residents_by_settlement:
+            ss.residents_by_settlement[home.id] = [r for r in ss.residents_by_settlement[home.id] if r.id != victim.id]
+            home.resident_count = len(ss.residents_by_settlement[home.id])
+            ss.dirty_settlements.add(home.id)
+        self._living_citizens = [c for c in self._living_citizens if c.id != victim.id]
+        self._deceased_citizens.append(victim)
+        self._dirty_citizens.add(victim.id)
 
     def get_active_tiles_snapshot(self) -> Optional[ActiveTilesSnapshot]:
         if self._active_world is None:
@@ -3801,7 +3874,8 @@ class SimulationEngine:
             if self._crafting_system
             else []
         )
-        party_name = None
+        army = self._military.armies.get(citizen.party_id or "")
+        party_name = army.name if army else None
         active_quest_title = None
         if citizen.party_id and citizen.party_id in self._parties:
             pt = self._parties[citizen.party_id]
@@ -4054,14 +4128,14 @@ class SimulationEngine:
             self._broadcast_world_changed()
         return record
 
-    def _city_blocked_tiles(self) -> Set[Tuple[int, int]]:
-        blocked: Set[Tuple[int, int]] = set()
+    def _city_blocked_tiles(self) -> Dict[Tuple[int, int], str]:
+        blocked: Dict[Tuple[int, int], str] = {}
         if self._road_system is not None:
             for rd in self._road_system.roads.values():
                 if rd.status != "abandoned":
-                    blocked.update((t[0], t[1]) for t in rd.tiles)
+                    blocked.update(((t[0], t[1]), "road") for t in rd.tiles)
         if self._dungeon is not None and self._dungeon.discovered:
-            blocked.add((self._dungeon.x, self._dungeon.y))
+            blocked[(self._dungeon.x, self._dungeon.y)] = "dungeon"
         return blocked
 
     def get_city_build_options(self, settlement_id: str, free: bool = False) -> Optional[CityBuildOptions]:
@@ -4069,9 +4143,13 @@ class SimulationEngine:
         s = ss.settlements.get(settlement_id) if ss is not None else None
         if ss is None or s is None or s.status == "abandoned" or self._active_world is None:
             return None
-        return city_management.build_options(
+        options = city_management.build_options(
             ss, s, self._active_tiles, self._city_blocked_tiles(), self._active_world.world_theme, free
         )
+        self._military.travelling = set(self._trade_system.active_caravan_by_merchant)
+        options.units = self._military.unit_options(ss, s, free)
+        options.recruits = len(self._military.recruits(ss, s))
+        return options
 
     def _execute_city_action(
         self,
@@ -4089,6 +4167,7 @@ class SimulationEngine:
         if not req.confirmed:
             raise ValueError("Every observer intervention requires explicit confirmation (confirmed=true).")
 
+        ss.breached_tiles = self._military.breached_tiles()
         s = city_management.require_city(ss, req.target_settlement_id)
         action = req.intervention_type
         x, y = s.x, s.y
@@ -4148,6 +4227,42 @@ class SimulationEngine:
             params.update(old_name=old, new_name=name)
             ss.add_history(s, tick, "RENAMED", f"{old} was renamed {name}.")
             summary = f"Observer renamed {old} to {name}."
+        elif action == "place_walls":
+            laid, problem = city_management.place_walls(
+                ss, s, req.building_type, req.path, self._active_tiles,
+                self._city_blocked_tiles(), world.world_theme, req.free, tick,
+            )
+            for b in laid:
+                if req.free:
+                    ss.complete_building(s, b, tick, [], [])
+                for m, q in (b.materials_paid or {}).items():
+                    delta[f"spent_{m}"] = delta.get(f"spent_{m}", 0) + q
+            x, y = laid[0].x, laid[0].y
+            params.update(building_type=laid[0].building_type, sections=len(laid), stopped=problem)
+            summary = f"Observer ordered {len(laid)} section{'' if len(laid) == 1 else 's'} of {laid[0].name} in {s.name}."
+        elif action == "train_soldiers":
+            army, count = self._military.train(
+                self._war_context(notifications, events), s, req.unit_type, req.population_count, req.army_id, req.free
+            )
+            params.update(army_id=army.id, unit=req.unit_type, count=count)
+            summary = f"Observer enlisted {count} {req.unit_type}{'' if count == 1 else 's'} in {army.name}."
+        elif action in ("command_army", "disband_army"):
+            army = self._military.require(s, req.army_id)
+            x, y = army.x, army.y
+            params["army_id"] = army.id
+            ctx = self._war_context(notifications, events)
+            if action == "command_army":
+                params["order"] = req.army_order
+                summary = self._military.command(ctx, s, army, req.army_order, req.x, req.y, req.attack_city)
+            else:
+                count = self._military.disband(ctx, s, army)
+                summary = f"Observer disbanded {army.name}; {count} returned to civilian life."
+        elif action == "set_raids":
+            s.management.raids = bool(req.raids)
+            s.management.last_raid_tick = tick
+            ss.dirty_settlements.add(s.id)
+            params["raids"] = s.management.raids
+            summary = f"Raiders {'may now attack' if s.management.raids else 'will leave alone'} {s.name}."
         else:  # set_auto_build
             s.management.auto_build = bool(req.auto_build)
             ss.dirty_settlements.add(s.id)

@@ -306,6 +306,7 @@ class TradeSystem:
                 and r.life_stage in ("adulthood", "elderhood")
                 and r.pregnancy_ticks_remaining == 0
                 and r.id not in self.active_caravan_by_merchant
+                and not (r.party_id or "").startswith("army-")  # Soldiers do not lead caravans.
                 and r.health >= r.max_health * 0.72
                 and r.needs.hunger > 0.50
                 and r.needs.thirst > 0.50

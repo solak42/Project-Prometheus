@@ -1,7 +1,7 @@
 import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
 import type { OverlayInput } from "../map3d/overlay";
 import { WorldScene, type BuildTool, type MarkerInput, type PickResult } from "../map3d/WorldScene";
-import type { BuildingData, TileData } from "../types/simulation";
+import type { ArmyView, BuildingData, TileData, TowerShot } from "../types/simulation";
 
 export interface WorldMap3DHandle {
   zoomBy: (factor: number) => void;
@@ -23,11 +23,14 @@ interface WorldMap3DProps extends Omit<OverlayInput, "width" | "height">, Omit<M
   selectedTile: TileData | null;
   selectedSettlementId: string | null;
   buildTool: BuildTool | null;
+  armies: ArmyView[];
+  towerShots: TowerShot[];
+  selectedArmyId: string | null;
   /** Where to look when the scene first opens, instead of the whole world. */
   startAt: { x: number; y: number } | null;
   selectedBuilding: { x: number; y: number } | null;
   onPick: (hit: PickResult, keepTool: boolean) => void;
-  onCancelTool: () => void;
+  onRightClick: (hit: PickResult | null) => void;
   onHover: (tile: { x: number; y: number } | null) => void;
   onView: (zoom: number, bearingDeg: number) => void;
   onFps: (fps: number) => void;
@@ -54,7 +57,7 @@ const WorldMap3D = forwardRef<WorldMap3DHandle, WorldMap3DProps>(function WorldM
     try {
       created = new WorldScene(canvas, labels, {
         onPick: (hit, keepTool) => latest.current.onPick(hit, keepTool),
-        onCancelTool: () => latest.current.onCancelTool(),
+        onRightClick: (hit) => latest.current.onRightClick(hit),
         onHover: (tile) => latest.current.onHover(tile),
         onView: (zoom, bearing) => latest.current.onView(zoom, bearing),
         onFps: (fps) => latest.current.onFps(fps),
@@ -141,6 +144,11 @@ const WorldMap3D = forwardRef<WorldMap3DHandle, WorldMap3DProps>(function WorldM
     if (!scene || !hasTiles) return;
     scene.setMarkers({ layer, markers, speciesMap, selectedCitizenId, showCitizens, showInfra, wildlife, monsters, parties, caravans, estates, labyrinth });
   }, [scene, hasTiles, worldId, layer, markers, speciesMap, selectedCitizenId, showCitizens, showInfra, wildlife, monsters, parties, caravans, estates, labyrinth]);
+
+  const { armies, towerShots, selectedArmyId } = props;
+  useEffect(() => {
+    if (hasTiles) scene?.setArmies(armies, towerShots, selectedArmyId);
+  }, [scene, hasTiles, worldId, armies, towerShots, selectedArmyId]);
 
   const selX = selectedTile?.x;
   const selY = selectedTile?.y;

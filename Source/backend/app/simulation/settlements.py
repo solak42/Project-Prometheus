@@ -145,6 +145,8 @@ class SettlementSystem:
         self.farms_by_settlement: Dict[str, List[FarmPlotData]] = {}
         self.residents_by_settlement: Dict[str, List[CitizenData]] = {}
         self.occupied_building_tiles: Set[Tuple[int, int]] = set()
+        # Walls being broken down right now, which nobody can repair. Kept current by the engine.
+        self.breached_tiles: Set[Tuple[int, int]] = set()
         self._deposit_cache: Dict[Tuple[str, str], Optional[Tuple[int, int]]] = {}
 
         # Dirty persistence tracking
@@ -267,11 +269,13 @@ class SettlementSystem:
         constructing = 0
 
         for b in blds:
+            bdef = self.building_registry.get(b.building_type)
+            if bdef.category == "wall":
+                continue  # Dozens of wall sections are not dozens of buildings.
             if b.status == "under_construction":
                 constructing += 1
             elif b.status in ("complete", "damaged"):
                 complete += 1
-                bdef = self.building_registry.get(b.building_type)
                 eff = 0.5 if b.status == "damaged" else 1.0
                 housing += int(round(bdef.housing_bonus * eff))
                 food_cap += int(round(bdef.food_storage_bonus * eff))
@@ -759,6 +763,8 @@ class SettlementSystem:
         for c in sorted(living_citizens, key=lambda item: item.id):
             if c.life_stage in ("infancy", "childhood"):
                 continue
+            if c.party_id is not None and c.party_id.startswith("army-"):
+                continue  # Soldiers do not move house while they serve.
 
             # Case 1: Unsettled soul evaluates joining a nearby settlement
             if c.home_settlement_id is None:
@@ -1144,7 +1150,7 @@ class SettlementSystem:
         for b in self.buildings_by_settlement.get(settlement.id, ()):
             if b.status not in ("complete", "damaged"):
                 continue
-            if b.condition >= condition_threshold:
+            if b.condition >= condition_threshold or (b.x, b.y) in self.breached_tiles:
                 continue
             if not self.can_afford_maintenance(settlement, b):
                 continue
@@ -1213,6 +1219,7 @@ class SettlementSystem:
                 bt = tiles[b.y * w + b.x]
                 harsh = 1.45 if bt.seasonal_condition in ("freezing", "arid_heat") else 1.0
                 decay = BUILDING_WEAR_PER_SEASON * season_scale * harsh * workshop_mit
+                decay *= self.building_registry.get(b.building_type).wear
                 b.condition = round(max(0.0, b.condition - decay), 4)
                 if b.condition <= 0.0:
                     b.condition = 0.0

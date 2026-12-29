@@ -81,6 +81,9 @@ export const ACTION_LABELS: Record<CitizenActionType, string> = {
   quest_travel: "Quest Expedition",
   dungeon_delve: "Delving Labyrinth",
   recover_injury: "Recovering Injury",
+  soldier_guard: "Standing Guard",
+  soldier_march: "Marching",
+  soldier_fight: "In Battle",
   deceased: "Deceased",
 };
 

@@ -49,6 +49,30 @@ class CivilizationConflictSystem:
                     pass
         self._next_conflict_seq = mx + 1
 
+    def declare(self, world_id: str, tick: int, pa: PolityData, pb: PolityData, detail: str) -> FactionConflictData:
+        """Record a war started by an army on the march, or return the one already being fought."""
+        for cf in self.conflicts.values():
+            if cf.status == "active" and {cf.polity_a_id, cf.polity_b_id} == {pa.id, pb.id}:
+                return cf
+        cf = FactionConflictData(
+            id=f"war-{self._next_conflict_seq:04d}", world_id=world_id, polity_a_id=pa.id, polity_a_name=pa.name,
+            polity_b_id=pb.id, polity_b_name=pb.name, cause="settlement", cause_detail=detail, started_tick=tick, intensity=0.2,
+        )
+        self._next_conflict_seq += 1
+        self.conflicts[cf.id] = cf
+        self.dirty_conflicts.add(cf.id)
+        return cf
+
+    def conclude(self, tick: int, winner_id: str, loser_id: str, change: str, summary: str) -> None:
+        """End the war between two polities after a city was taken by force."""
+        for cf in self.conflicts.values():
+            if cf.status == "active" and {cf.polity_a_id, cf.polity_b_id} == {winner_id, loser_id}:
+                cf.status = "peace_treaty"
+                cf.ended_tick = tick
+                cf.settlements_changed.append(change)
+                cf.outcome_summary = summary
+                self.dirty_conflicts.add(cf.id)
+
     def active_polity_ids(self) -> Set[str]:
         out: Set[str] = set()
         for c in self.conflicts.values():

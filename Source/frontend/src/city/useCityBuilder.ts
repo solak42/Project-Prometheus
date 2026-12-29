@@ -3,11 +3,19 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../api/client";
 import type { BuildTool } from "../map3d/WorldScene";
 import type {
-  BuildingData, CityBuildOptions, ExecuteInterventionRequest, ObserverInterventionData, SettlementData, SettlementTierType, TileData, WorldMetadata,
+  ArmyView, BuildingData, CityBuildOptions, ExecuteInterventionRequest, ObserverInterventionData, SettlementData, SettlementTierType, TileData, WorldMetadata,
 } from "../types/simulation";
-import { BUILD_SLOTS, buildSlotForKey, whyNot } from "./catalog";
+import { CITY_PAGES, buildSlotForKey, slotLabel, wallLine, whyNot, type CityPage } from "./catalog";
 
-export type CityTool = { kind: "place"; type: string } | { kind: "found" };
+export type CityTool = { kind: "place"; type: string } | { kind: "found" } | { kind: "send" };
+
+/** Waiting for the player to confirm an attack on another city. */
+export interface SiegePlan {
+  army: ArmyView;
+  city: SettlementData;
+}
+
+const near = (a: { x: number; y: number }, x: number, y: number, reach = 1) => Math.max(Math.abs(a.x - x), Math.abs(a.y - y)) <= reach;
 
 export interface FoundPlan {
   name: string;
@@ -20,6 +28,7 @@ interface Params {
   tiles: TileData[];
   settlements: SettlementData[];
   buildings: BuildingData[];
+  armies: ArmyView[];
   selectedSettlementId: string | null;
   /** True while a dialog is open, so hotkeys stay out of its way. */
   suspended: boolean;
@@ -31,13 +40,23 @@ interface Params {
 }
 
 export function useCityBuilder(p: Params) {
-  const { world, tiles, settlements, buildings, selectedSettlementId, suspended } = p;
+  const { world, tiles, settlements, buildings, armies, selectedSettlementId, suspended } = p;
   const latest = useRef(p);
   latest.current = p;
 
   const [active, setActive] = useState(false);
   const [free, setFree] = useState(false);
-  const [tool, setTool] = useState<CityTool | null>(null);
+  const [tool, setToolState] = useState<CityTool | null>(null);
+  const [page, setPageState] = useState<CityPage>("town");
+  const [wallStart, setWallStart] = useState<[number, number] | null>(null);
+  const [wallEnd, setWallEnd] = useState<[number, number] | null>(null);
+  const [selectedArmyId, setSelectedArmyId] = useState<string | null>(null);
+  const [siege, setSiege] = useState<SiegePlan | null>(null);
+  const setTool = useCallback((next: React.SetStateAction<CityTool | null>) => {
+    setToolState(next);
+    setWallStart(null);
+    setWallEnd(null);
+  }, []);
   const [plan, setPlan] = useState<FoundPlan>({ name: "", tier: "hamlet", settlers: 12 });
   const [selectedBuildingId, setSelectedBuildingId] = useState<string | null>(null);
   const [options, setOptions] = useState<CityBuildOptions | null>(null);
@@ -56,6 +75,23 @@ export function useCityBuilder(p: Params) {
     [buildings, cityId]
   );
   const selectedBuilding = cityBuildings.find((b) => b.id === selectedBuildingId) ?? null;
+
+  const cityArmies = useMemo(() => armies.filter((a) => a.side === "city" && a.home_settlement_id === cityId), [armies, cityId]);
+  const raiders = useMemo(() => armies.filter((a) => a.side === "raiders" && a.home_settlement_id === cityId), [armies, cityId]);
+  const selectedArmy = cityArmies.find((a) => a.id === selectedArmyId) ?? null;
+  const setPage = useCallback(
+    (next: CityPage) => {
+      setPageState(next);
+      setTool(null);
+      setSiege(null);
+      setSelectedBuildingId(null);
+    },
+    [setTool]
+  );
+  // With one army there is nothing to choose, so it takes orders straight away.
+  useEffect(() => {
+    if (page === "army" && !selectedArmy && cityArmies.length > 0) setSelectedArmyId(cityArmies[0].id);
+  }, [page, selectedArmy, cityArmies]);
 
   // ── What can be built, refreshed as the city changes but never more than a few times a second ──
   const wanted = useRef("");
@@ -82,8 +118,9 @@ export function useCityBuilder(p: Params) {
   const close = useCallback(() => {
     setActive(false);
     setTool(null);
+    setSiege(null);
     setSelectedBuildingId(null);
-  }, []);
+  }, [setTool]);
   const open = useCallback((settlementId?: string) => {
     const { settlements: all, selectedSettlementId: sel, onSelectSettlement, onFocusMap } = latest.current;
     const alive = all.filter((s) => s.status !== "abandoned");
@@ -96,13 +133,14 @@ export function useCityBuilder(p: Params) {
     } else {
       setTool({ kind: "found" });
     }
-  }, []);
+  }, [setTool]);
   const worldId = world?.id;
   useEffect(() => close(), [worldId, close]);
   useEffect(() => {
     setSelectedBuildingId(null);
-    setTool((t) => (t?.kind === "place" ? null : t));
-  }, [cityId]);
+    setSiege(null);
+    setTool((t) => (t?.kind === "found" ? t : null));
+  }, [cityId, setTool]);
 
   // ── Orders ──
   const order = useCallback(async (payload: Omit<ExecuteInterventionRequest, "confirmed">): Promise<ObserverInterventionData | null> => {
@@ -132,6 +170,7 @@ export function useCityBuilder(p: Params) {
   }, []);
 
   // ── Build tool ──
+  const wallTool = tool?.kind === "place" && (current?.options.find((o) => o.building_type === tool.type)?.is_wall ?? false);
   const option = tool?.kind === "place" ? current?.options.find((o) => o.building_type === tool.type) : undefined;
   const foundable = useMemo(() => {
     if (tool?.kind !== "found") return null;
@@ -146,10 +185,44 @@ export function useCityBuilder(p: Params) {
     if (tool.kind === "found") {
       return { model: "settlement", highlight: [], canPlace: (x, y) => foundable?.has(y * width + x) ?? false };
     }
+    if (tool.kind === "send") return { model: null, highlight: [], canPlace: () => true };
     const spots = new Set((option?.tiles ?? []).map(([x, y]) => y * width + x));
     const payable = whyNot(option) === null;
-    return { model: tool.type, highlight: option?.tiles ?? [], canPlace: (x, y) => payable && spots.has(y * width + x) };
-  }, [active, unlocked, tool, option, foundable, world?.width]);
+    const line = wallTool && wallStart ? wallLine(...wallStart, ...(wallEnd ?? wallStart)) : undefined;
+    return {
+      model: tool.type,
+      highlight: option?.tiles ?? [],
+      line: line?.map(([x, y]) => [x, y, payable && spots.has(y * width + x)]),
+      canPlace: (x, y) => payable && spots.has(y * width + x),
+    };
+  }, [active, unlocked, tool, option, foundable, wallTool, wallStart, wallEnd, world?.width]);
+
+  /** The wall being drawn: sections that can stand, and what they cost together. */
+  const wallPlan = useMemo(() => {
+    if (!buildTool?.line || !option) return null;
+    const sections = buildTool.line.filter(([, , ok]) => ok).length;
+    return { sections, cost: Object.fromEntries(Object.entries(option.cost).map(([m, q]) => [m, q * sections])) };
+  }, [buildTool, option]);
+
+  // ── Army orders ──
+  const command = useCallback(
+    async (army: ArmyView, army_order: "go" | "stop" | "return", x?: number, y?: number, attack_city = false) => {
+      setSiege(null);
+      const rec = await order({ intervention_type: "command_army", target_settlement_id: army.home_settlement_id, army_id: army.id, army_order, x, y, attack_city });
+      if (rec) latest.current.toast(rec.effect_summary);
+    },
+    [order]
+  );
+  /** Send an army somewhere. Marching on another city always asks first. */
+  const sendArmy = useCallback(
+    (army: ArmyView, x: number, y: number) => {
+      const foe = latest.current.armies.some((a) => a.side === "raiders" && near(a, x, y));
+      const target = cities.find((c) => c.id !== army.home_settlement_id && near(c, x, y));
+      if (target && !foe && !(target.polity_id && target.polity_id === city?.polity_id)) setSiege({ army, city: target });
+      else void command(army, "go", x, y);
+    },
+    [cities, city?.polity_id, command]
+  );
 
   const pickTool = useCallback(
     (type: string) => {
@@ -157,19 +230,42 @@ export function useCityBuilder(p: Params) {
       if (!current) return;
       const reason = whyNot(o);
       if (reason) {
-        latest.current.toast(`${BUILD_SLOTS.find((s) => s.type === type)?.label}: ${reason}`, true);
+        latest.current.toast(`${slotLabel(type)}: ${reason}`, true);
         return;
       }
       setSelectedBuildingId(null);
-      setTool((t) => (t?.kind === "place" && t.type === type ? null : { kind: "place", type }));
+      setTool(tool?.kind === "place" && tool.type === type ? null : { kind: "place", type });
     },
-    [current]
+    [current, tool, setTool]
   );
 
   /** Map click while building. Returns true when it was used up here. */
   const clickTile = useCallback(
     (x: number, y: number, keepTool: boolean): boolean => {
       if (!active || !unlocked) return false;
+      if (tool?.kind === "send") {
+        setTool(null);
+        if (selectedArmy) sendArmy(selectedArmy, x, y);
+        return true;
+      }
+      if (tool?.kind === "place" && wallTool && buildTool) {
+        if (tool.type !== "gate" && !wallStart) {
+          setWallStart([x, y]);
+          setWallEnd([x, y]);
+          return true;
+        }
+        const path = tool.type === "gate" ? [[x, y] as [number, number]] : wallLine(...wallStart!, x, y);
+        if (!path.some(([px, py]) => buildTool.canPlace(px, py))) {
+          latest.current.toast(whyNot(option) ?? "None of that land can hold a wall. Build on the green tiles.", true);
+          return true;
+        }
+        // Shift carries on from the last corner, so a ring takes one click per side.
+        setWallStart(keepTool && tool.type !== "gate" ? [x, y] : null);
+        void order({ intervention_type: "place_walls", target_settlement_id: cityId, building_type: tool.type, path: path.slice(0, 64), free }).then((rec) => {
+          if (rec?.parameters?.stopped) latest.current.toast(`The wall stops short. ${String(rec.parameters.stopped)}`, true);
+        });
+        return true;
+      }
       if (tool && buildTool) {
         if (!buildTool.canPlace(x, y)) {
           const reason = tool.kind === "place" ? whyNot(option) : null;
@@ -179,7 +275,7 @@ export function useCityBuilder(p: Params) {
         if (tool.kind === "place") {
           if (!keepTool) setTool(null);
           void order({ intervention_type: "place_building", target_settlement_id: cityId, building_type: tool.type, x, y, free });
-        } else if (!founding) {
+        } else if (tool.kind === "found" && !founding) {
           setFounding(true);
           void order({
             intervention_type: "found_settlement",
@@ -200,11 +296,36 @@ export function useCityBuilder(p: Params) {
         }
         return true;
       }
+      if (page === "army") {
+        const mine = cityArmies.find((a) => near(a, x, y, 0)) ?? cityArmies.find((a) => near(a, x, y));
+        if (mine) setSelectedArmyId(mine.id);
+        return Boolean(mine);
+      }
       const hit = cityBuildings.find((b) => b.x === x && b.y === y);
       setSelectedBuildingId(hit?.id ?? null);
       return Boolean(hit);
     },
-    [active, unlocked, tool, buildTool, option, order, cityId, free, founding, plan, cityBuildings]
+    [active, unlocked, tool, setTool, buildTool, option, wallTool, wallStart, order, cityId, free, founding, plan, cityBuildings, page, cityArmies, selectedArmy, sendArmy]
+  );
+
+  /** Right click: step back out of a tool, or give the selected army its order. */
+  const rightClick = useCallback(
+    (x: number, y: number) => {
+      if (!active || !unlocked) return;
+      if (wallStart) {
+        setWallStart(null);
+        setWallEnd(null);
+      } else if (tool) setTool(null);
+      else if (page === "army" && selectedArmy) sendArmy(selectedArmy, x, y);
+    },
+    [active, unlocked, wallStart, tool, setTool, page, selectedArmy, sendArmy]
+  );
+
+  const hoverTile = useCallback(
+    (tile: { x: number; y: number } | null) => {
+      if (wallStart && tile) setWallEnd([tile.x, tile.y]);
+    },
+    [wallStart]
   );
 
   // ── Hotkeys: the letter grid while a city is open, Esc steps back out ──
@@ -216,11 +337,15 @@ export function useCityBuilder(p: Params) {
       // Typing fields keep their keys; a checkbox that was just clicked must not swallow the hotkeys.
       if (el?.matches?.("textarea, select, input:not([type=checkbox])")) return;
       if (e.key === "Escape") {
-        if (tool) setTool(null);
+        if (siege) setSiege(null);
+        else if (wallStart) setWallStart(null);
+        else if (tool) setTool(null);
         else if (selectedBuildingId) setSelectedBuildingId(null);
         else close();
+      } else if (cityId && unlocked && CITY_PAGES[Number(e.key) - 1]) {
+        setPage(CITY_PAGES[Number(e.key) - 1].id);
       } else {
-        const slot = buildSlotForKey(e.key);
+        const slot = buildSlotForKey(page, e.key);
         if (!slot || !cityId || !unlocked) return;
         if (!e.repeat) pickTool(slot.type);
       }
@@ -229,7 +354,7 @@ export function useCityBuilder(p: Params) {
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, [active, suspended, tool, selectedBuildingId, cityId, unlocked, close, pickTool]);
+  }, [active, suspended, tool, setTool, siege, wallStart, page, setPage, selectedBuildingId, cityId, unlocked, close, pickTool]);
 
   return {
     active, open, close, unlocked, unlock,
@@ -237,7 +362,9 @@ export function useCityBuilder(p: Params) {
     free, setFree,
     tool, setTool, pickTool, plan, setPlan, founding,
     selectedBuilding, setSelectedBuildingId,
-    buildTool, clickTile, order,
+    buildTool, clickTile, rightClick, hoverTile, order,
+    page, setPage, wallTool, wallStart, wallPlan,
+    armies: cityArmies, raiders, selectedArmy, setSelectedArmyId, command, sendArmy, siege, setSiege,
   };
 }
 

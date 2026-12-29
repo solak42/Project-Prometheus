@@ -34,6 +34,8 @@ import type {
   MapLayer,
   MonsterMarker,
   PartyMarker,
+  ArmyView,
+  TowerShot,
   PolityData,
   RoadSegmentData,
   SanctuaryWardData,
@@ -66,6 +68,8 @@ interface WorldCanvasProps {
   wildlifeMarkers?: WildlifeMarker[];
   monsterMarkers?: MonsterMarker[];
   partyMarkers?: PartyMarker[];
+  armies: ArmyView[];
+  towerShots: TowerShot[];
   threatGrid?: number[] | null;
   labyrinthMarker?: LabyrinthMarker | null;
   disasters?: WorldDisasterData[];
@@ -281,6 +285,8 @@ export function WorldCanvas({
   wildlifeMarkers = [],
   monsterMarkers = [],
   partyMarkers = [],
+  armies,
+  towerShots,
   threatGrid = null,
   labyrinthMarker = null,
   disasters = [],
@@ -335,7 +341,9 @@ export function WorldCanvas({
   const [layerMenuOpen, setLayerMenuOpen] = useState(false);
   const layerMenuRef = useRef<HTMLDivElement | null>(null);
 
-  const { buildTool, selectedBuilding } = builder;
+  const { buildTool, selectedBuilding, hoverTile } = builder;
+  const selectedArmyId = builder.active && builder.page === "army" ? (builder.selectedArmy?.id ?? null) : null;
+  useEffect(() => hoverTile(hoveredCoord), [hoverTile, hoveredCoord]);
 
   const switchView = (next: MapView) => {
     setMapView(next);
@@ -809,6 +817,10 @@ export function WorldCanvas({
     if (buildTool) {
       ctx.fillStyle = "rgba(107, 227, 138, 0.35)";
       for (const [x, y] of buildTool.highlight) ctx.fillRect(x * TILE_PX + 1, y * TILE_PX + 1, TILE_PX - 2, TILE_PX - 2);
+      for (const [x, y, ok] of buildTool.line ?? []) {
+        ctx.fillStyle = ok ? "rgba(255, 216, 77, 0.85)" : "rgba(255, 90, 78, 0.6)";
+        ctx.fillRect(x * TILE_PX + 2, y * TILE_PX + 2, TILE_PX - 4, TILE_PX - 4);
+      }
       if (hoveredTile) {
         ctx.fillStyle = buildTool.canPlace(hoveredTile.x, hoveredTile.y) ? "rgba(107, 227, 138, 0.8)" : "rgba(255, 90, 78, 0.75)";
         ctx.fillRect(hoveredTile.x * TILE_PX + 2, hoveredTile.y * TILE_PX + 2, TILE_PX - 4, TILE_PX - 4);
@@ -925,6 +937,12 @@ export function WorldCanvas({
       }
       for (const b of buildings) {
         if (b.status === "abandoned" || b.building_type === "farm_plot") continue;
+        if (b.building_type === "palisade" || b.building_type === "stone_wall") {
+          // Walls fill their tile so a line of them reads as one.
+          ctx.fillStyle = b.status === "under_construction" ? "#F59E0B" : b.building_type === "palisade" ? "#8A5F38" : "#A9A49A";
+          ctx.fillRect(b.x * TILE_PX + 1, b.y * TILE_PX + 1, TILE_PX - 2, TILE_PX - 2);
+          continue;
+        }
         const bx = b.x * TILE_PX + 4;
         const by = b.y * TILE_PX + 4;
         if (bx + TILE_PX < viewMinX || by + TILE_PX < viewMinY || bx > viewMaxX || by > viewMaxY) continue;
@@ -937,6 +955,8 @@ export function WorldCanvas({
             ? "#FBBF24"
             : b.building_type === "smeltery" || b.building_type === "smithy"
             ? "#F97316"
+            : b.building_type === "watchtower" || b.building_type === "barracks" || b.building_type === "gate"
+            ? "#C8453B"
             : "#CBD5E1";
         ctx.fillRect(bx, by, 7, 7);
         ctx.strokeStyle = "#060A10";
@@ -1226,6 +1246,33 @@ export function WorldCanvas({
       }
     }
 
+    for (const [x0, y0, x1, y1] of towerShots) {
+      ctx.strokeStyle = "#FFD84D";
+      ctx.lineWidth = Math.max(1.4 / camera.zoom, 1);
+      ctx.beginPath();
+      ctx.moveTo((x0 + 0.5) * TILE_PX, (y0 + 0.5) * TILE_PX);
+      ctx.lineTo((x1 + 0.5) * TILE_PX, (y1 + 0.5) * TILE_PX);
+      ctx.stroke();
+    }
+    for (const a of armies) {
+      const px = (a.x + 0.5) * TILE_PX;
+      const py = (a.y + 0.5) * TILE_PX;
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(px, py, 7.5, 0, Math.PI * 2);
+      ctx.fillStyle = a.side === "raiders" ? "#8C1D18" : "#2F6DB5";
+      ctx.fill();
+      ctx.strokeStyle = a.id === selectedArmyId ? "#FFD84D" : "#F8FAFC";
+      ctx.lineWidth = a.id === selectedArmyId ? 2.4 : 1.2;
+      ctx.stroke();
+      ctx.fillStyle = "#FFFFFF";
+      ctx.font = "bold 8px sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(String(a.count), px, py + 0.5);
+      ctx.restore();
+    }
+
     if (partyMarkers.length > 0) {
       for (const pt of partyMarkers) {
         const px = (pt[1] + 0.5) * TILE_PX;
@@ -1400,6 +1447,9 @@ export function WorldCanvas({
     wildlifeMarkers,
     monsterMarkers,
     partyMarkers,
+    armies,
+    towerShots,
+    selectedArmyId,
     labyrinthMarker,
     disasters,
     settlements,
@@ -1612,7 +1662,22 @@ export function WorldCanvas({
     }
   };
 
+  const handleRightClick3d = (hit: PickResult | null) => {
+    if (!hit) return;
+    const s = hit.kind === "settlement" ? settlements.find((it) => it.id === hit.id) : null;
+    const at = hit.kind === "settlement" ? s : hit;
+    if (at) builder.rightClick(at.x, at.y);
+  };
+
   const handlePick3d = (hit: PickResult, keepTool: boolean) => {
+    if (hit.kind === "army") {
+      if (builder.active && builder.page === "army" && builder.armies.some((a) => a.id === hit.id)) builder.setSelectedArmyId(hit.id);
+      else {
+        const tile = getTileAt(hit.x, hit.y);
+        if (tile) onSelectTile(tile);
+      }
+      return;
+    }
     if (hit.kind !== "settlement" && offerToBuilder(hit.x, hit.y, keepTool)) return;
     if (hit.kind === "settlement") {
       // Clicking the open city again reaches the building on its centre tile.
@@ -1691,6 +1756,9 @@ export function WorldCanvas({
               wildlife={wildlifeMarkers}
               monsters={monsterMarkers}
               parties={partyMarkers}
+              armies={armies}
+              towerShots={towerShots}
+              selectedArmyId={selectedArmyId}
               caravans={caravans}
               estates={unclaimedEstateMarkers}
               labyrinth={labyrinthMarker}
@@ -1703,7 +1771,7 @@ export function WorldCanvas({
               selectedSettlementId={selectedSettlementId}
               buildTool={builder.buildTool}
               selectedBuilding={builder.selectedBuilding}
-              onCancelTool={() => builder.setTool(null)}
+              onRightClick={handleRightClick3d}
               onPick={handlePick3d}
               onHover={setHoveredCoord}
               onView={handleView3d}
@@ -1720,9 +1788,10 @@ export function WorldCanvas({
           onMouseMove={handleMouseMove}
           onMouseUp={handleMouseUp}
           onContextMenu={(e) => {
-            if (!builder.tool) return;
+            if (!builder.active) return;
             e.preventDefault();
-            builder.setTool(null);
+            const pos = screenToWorldCoords(e.clientX, e.clientY);
+            if (pos && getTileAt(pos.tx, pos.ty)) builder.rightClick(pos.tx, pos.ty);
           }}
           onMouseLeave={() => {
             dragRef.current.active = false;

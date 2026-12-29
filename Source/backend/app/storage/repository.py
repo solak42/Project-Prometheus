@@ -14,6 +14,7 @@ from app.core.config import (
     MAX_STORED_NOTIFICATIONS,
 )
 from app.models.schemas import (
+    ArmyData,
     ActiveSpellBuff,
     AdventurerPartyData,
     BuildingData,
@@ -3812,6 +3813,30 @@ class WorldRepository:
                         """,
                         batch,
                     )
+            finally:
+                conn.close()
+
+    def load_armies(self, world_id: str) -> List[ArmyData]:
+        with self._db.lock:
+            conn = self._db.connect()
+            try:
+                rows = conn.execute("SELECT data_json FROM armies WHERE world_id = ? ORDER BY id;", (world_id,)).fetchall()
+            finally:
+                conn.close()
+        # A cloned world keeps the original's id inside the record, so always take it from the row's own world.
+        return [ArmyData.model_validate({**json.loads(r["data_json"]), "world_id": world_id}) for r in rows]
+
+    def save_armies(self, world_id: str, armies: Iterable[ArmyData], deleted: Iterable[str]) -> None:
+        batch = [(world_id, a.id, a.model_dump_json()) for a in armies]
+        gone = [(world_id, aid) for aid in deleted]
+        if not batch and not gone:
+            return
+        with self._db.lock:
+            conn = self._db.connect()
+            try:
+                with conn:
+                    conn.executemany("DELETE FROM armies WHERE world_id = ? AND id = ?;", gone)
+                    conn.executemany("INSERT OR REPLACE INTO armies (world_id, id, data_json) VALUES (?, ?, ?);", batch)
             finally:
                 conn.close()
 
