@@ -1,9 +1,8 @@
-/** Paints flat map features (territory, farms, roads, zones, grid) onto a canvas draped over the terrain. */
+/** Paints flat map features (territory, fields, zones, grid) onto a canvas draped over the terrain. */
 import type {
   FactionConflictData,
   FarmPlotData,
   MapLayer,
-  RoadSegmentData,
   SanctuaryWardData,
   SettlementData,
   TerritoryCell,
@@ -11,7 +10,7 @@ import type {
   TradeRouteData,
   WorldDisasterData,
 } from "../types/simulation";
-import { CROP_STATE_COLORS, RESOURCE_COLORS } from "../utils/mapColors";
+import { RESOURCE_COLORS } from "../utils/mapColors";
 
 export interface OverlayInput {
   width: number;
@@ -20,7 +19,6 @@ export interface OverlayInput {
   tiles: TileData[];
   settlements: SettlementData[];
   farms: FarmPlotData[];
-  roads: RoadSegmentData[];
   tradeRoutes: TradeRouteData[];
   territoryCells: TerritoryCell[];
   conflicts: FactionConflictData[];
@@ -80,34 +78,11 @@ export function paintOverlay(canvas: HTMLCanvasElement, input: OverlayInput): vo
   if (input.showInfra) {
     for (const f of input.farms) {
       ctx.fillStyle = "#6E5233";
-      ctx.fillRect(f.x + 0.06, f.y + 0.06, 0.88, 0.88);
-      ctx.fillStyle = CROP_STATE_COLORS[f.crop_state] ?? "#22C55E";
-      ctx.globalAlpha = 0.85;
-      for (let row = 0; row < 5; row += 1) ctx.fillRect(f.x + 0.12, f.y + 0.13 + row * 0.16, 0.76, 0.09);
-      ctx.globalAlpha = 1;
+      ctx.fillRect(f.x + 0.05, f.y + 0.05, 0.9, 0.9);
+      // Ploughed furrows; the crops standing in them are models.
+      ctx.fillStyle = "#573F26";
+      for (let row = 0; row < 7; row += 1) ctx.fillRect(f.x + 0.08, f.y + 0.155 + row * 0.127, 0.84, 0.045);
     }
-  }
-
-  if (layer === "biome" || layer === "settlements" || layer === "trade" || layer === "territory") {
-    for (const road of input.roads) {
-      if (road.status === "abandoned" || !road.tiles || road.tiles.length < 2) continue;
-      const stone = road.road_type === "stone_road";
-      const pts = road.tiles.map(([x, y]) => [x + 0.5, y + 0.5]);
-      ctx.beginPath();
-      ctx.moveTo(pts[0][0], pts[0][1]);
-      for (let i = 1; i < pts.length - 1; i += 1) {
-        ctx.quadraticCurveTo(pts[i][0], pts[i][1], (pts[i][0] + pts[i + 1][0]) / 2, (pts[i][1] + pts[i + 1][1]) / 2);
-      }
-      ctx.lineTo(pts[pts.length - 1][0], pts[pts.length - 1][1]);
-      ctx.setLineDash(road.status === "under_construction" ? [0.35, 0.35] : []);
-      ctx.strokeStyle = "rgba(52, 38, 24, 0.75)";
-      ctx.lineWidth = stone ? 0.38 : 0.3;
-      ctx.stroke();
-      ctx.strokeStyle = stone ? "#CFCBC0" : road.status === "damaged" ? "#96754F" : "#C49A66";
-      ctx.lineWidth = stone ? 0.26 : 0.18;
-      ctx.stroke();
-    }
-    ctx.setLineDash([]);
   }
 
   if (layer === "trade" || layer === "settlements") {

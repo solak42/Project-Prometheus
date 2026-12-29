@@ -1,208 +1,652 @@
-/** Distinct low-poly models for every building type, about one tile wide, with baked colours. */
+/** Fantasy architecture for every building type, about one tile wide. Fronts face +z; colours are baked. */
 import * as THREE from "three";
-import { box, cone, merge, paint, tube } from "./primitives";
+import { ball, beam, box, cone, lathe, merge, paint, put, tube, untinted, type Part, type Skin } from "./primitives";
 
-const PLASTER = "#E6D9BE";
-const STONE = "#A9A49A";
-const DARK_STONE = "#77736C";
-const TIMBER = "#8A5F38";
-const DARK_TIMBER = "#5B4330";
-const TILE_ROOF = "#A4503A";
-const SLATE = "#53677C";
-const THATCH = "#C9A351";
+const PLASTER: Skin = ["#EADCBD", "plaster"];
+const CREAM: Skin = ["#F0E6CF", "plaster"];
+const OCHRE: Skin = ["#DDB982", "plaster"];
+const STONE: Skin = ["#ADA798", "stone"];
+const PALE_STONE: Skin = ["#CFC8B6", "stone"];
+const DARK_STONE: Skin = ["#7E7A73", "stone"];
+const FRAME: Skin = ["#573C28", "beam"];
+const TIMBER: Skin = ["#8A6038", "beam"];
+const LIGHT_TIMBER: Skin = ["#B98C54", "beam"];
+const PLANKS: Skin = ["#8C6340", "planks"];
+const DARK_PLANKS: Skin = ["#5E4129", "planks"];
+const RED_TILES: Skin = ["#AE5138", "tiles"];
+const BROWN_TILES: Skin = ["#84543A", "tiles"];
+const SLATE: Skin = ["#5A6E86", "tiles"];
+const DARK_SLATE: Skin = ["#4B4C58", "tiles"];
+const VIOLET_TILES: Skin = ["#574A92", "tiles"];
+const THATCH: Skin = ["#CDA758", "thatch"];
+const STRAW: Skin = ["#D8B868", "thatch"];
+const GLASS: Skin = ["#FFCF7A", "glow"];
+const EMBER: Skin = ["#FF7A24", "glow"];
+const ARCANE: Skin = ["#B98CFF", "glow"];
+const IRON = "#3F434B";
+const STEEL = "#C3CAD2";
+const GOLD = "#E2B344";
+const cloth = (c: string): Skin => [c, "cloth"];
 
-type Part = THREE.BufferGeometry;
+/** How far models reach below ground, so nothing floats on a slope. */
+const SINK = 0.14;
+const footed = (w: number, h: number, d: number, x: number, z: number, skin: Skin) => box(w, h + SINK, d, x, -SINK, z, skin);
 
-/** Pitched roof, ridge along x, with its eaves at height y. */
-function gable(w: number, h: number, d: number, x: number, y: number, z: number, color: string): Part {
-  const tri = new THREE.Shape([new THREE.Vector2(-d / 2, 0), new THREE.Vector2(d / 2, 0), new THREE.Vector2(0, h)]);
-  return paint(
-    new THREE.ExtrudeGeometry(tri, { depth: w, bevelEnabled: false }).translate(0, 0, -w / 2).rotateY(Math.PI / 2).translate(x, y, z),
-    color
-  );
-}
+const along = (g: THREE.BufferGeometry, w: number) => g.translate(0, 0, -w / 2).rotateY(Math.PI / 2);
+/** Roof line from eaves (0) to ridge (1): steep at the top and flaring out at the eaves. */
+const sweep = (t: number) => 0.72 * t + 0.28 * t * t;
 
-/** Walls sink below ground so nothing floats on a slope. */
-const wall = (w: number, h: number, d: number, x: number, z: number, color: string) => box(w, h + 0.12, d, x, -0.12, z, color);
-
-function hall(roof: string, body: string, tower: Part[]): Part[] {
+/** Sagging pitched roof with real thickness; ridge along x, eaves at height y. */
+function pitched(w: number, h: number, d: number, y: number, skin: Skin, thick = 0.03): Part[] {
+  const upper: THREE.Vector2[] = [];
+  const lower: THREE.Vector2[] = [];
+  for (let i = -4; i <= 4; i += 1) {
+    const t = 1 - Math.abs(i) / 4;
+    upper.push(new THREE.Vector2((i / 4) * (d / 2), h * sweep(t)));
+    lower.push(new THREE.Vector2((i / 4) * (d / 2) * 0.97, h * sweep(t) - thick));
+  }
+  const shape = new THREE.Shape([...upper, ...lower.reverse()]);
   return [
-    wall(0.74, 0.32, 0.4, 0, 0, body),
-    gable(0.82, 0.26, 0.5, 0, 0.32, 0, roof),
-    box(0.13, 0.2, 0.02, 0, 0, 0.205, DARK_TIMBER),
-    box(0.07, 0.1, 0.02, -0.24, 0.13, 0.205, "#4A5C6E"),
-    box(0.07, 0.1, 0.02, 0.24, 0.13, 0.205, "#4A5C6E"),
-    ...tower,
+    paint(along(new THREE.ExtrudeGeometry(shape, { depth: w, bevelEnabled: false }), w).translate(0, y, 0), skin),
+    box(w + 0.012, 0.022, 0.034, 0, y + h - 0.012, 0, FRAME),
   ];
 }
 
-const flag = (x: number, y: number, z: number, color: string) => [
-  box(0.018, 0.3, 0.018, x, y, z, DARK_TIMBER),
-  box(0.14, 0.08, 0.012, x + 0.075, y + 0.2, z, color),
+/** The wall that closes the end of a pitched roof. */
+function gableWall(w: number, h: number, d: number, y: number, skin: Skin): Part {
+  const pts: THREE.Vector2[] = [];
+  for (let i = -4; i <= 4; i += 1) pts.push(new THREE.Vector2((i / 4) * (d / 2), Math.max(0, h * sweep(1 - Math.abs(i) / 4) - 0.012)));
+  return paint(along(new THREE.ExtrudeGeometry(new THREE.Shape(pts), { depth: w, bevelEnabled: false }), w).translate(0, y, 0), skin);
+}
+
+/** Leaded window with frame and shutters, on a wall facing +z. */
+function windowAt(x: number, y: number, z: number, w = 0.055, h = 0.07, shutters: string | null = "#4E7A6B"): Part[] {
+  const out = [
+    box(w + 0.018, h + 0.018, 0.012, x, y - 0.009, z, FRAME),
+    box(w, h, 0.016, x, y, z, GLASS),
+    box(w + 0.03, 0.01, 0.026, x, y - 0.018, z + 0.004, FRAME),
+  ];
+  if (shutters) for (const s of [-1, 1]) out.push(box(w * 0.5, h + 0.01, 0.01, x + s * (w * 0.78 + 0.006), y - 0.005, z + 0.004, [shutters, "planks"]));
+  return out;
+}
+
+function doorAt(x: number, z: number, w = 0.085, h = 0.17, skin: Skin = DARK_PLANKS): Part[] {
+  return [
+    box(w + 0.034, h + 0.018, 0.018, x, 0, z, FRAME),
+    box(w, h, 0.026, x, 0, z, skin),
+    box(0.01, 0.01, 0.012, x + w * 0.32, h * 0.45, z + 0.015, GOLD),
+    footed(w + 0.06, 0.018, 0.06, x, z + 0.03, STONE),
+  ];
+}
+
+function chimney(x: number, z: number, top: number, size = 0.075, skin: Skin = STONE): Part[] {
+  return [
+    footed(size, top, size, x, z, skin),
+    box(size + 0.022, 0.02, size + 0.022, x, top - 0.012, z, DARK_STONE),
+    tube(size * 0.24, size * 0.3, 0.035, 6, x, top, z, "#9C5A40"),
+  ];
+}
+
+interface House {
+  w: number;
+  d: number;
+  /** Height of the walls up to the eaves. */
+  h: number;
+  roofH: number;
+  roof: Skin;
+  wall?: Skin;
+  /** Ground floor of stone, with the framed upper floor jutting out over it. */
+  jetty?: boolean;
+  framed?: boolean;
+  door?: number | null;
+  windows?: number[];
+  shutters?: string | null;
+  dormer?: boolean;
+  over?: number;
+}
+
+/** The common body: stone footing, framed walls, gables, roof, door and windows. */
+function house(o: House): Part[] {
+  const { w, d, h, roofH, roof, wall = PLASTER, jetty = false, framed = true, door = 0, windows = [], shutters = "#4E7A6B", over = 0.055 } = o;
+  const low = jetty ? 0.2 : 0.035;
+  const out = jetty ? 0.03 : 0;
+  const W = w + out * 2;
+  const D = d + out * 2;
+  const parts: Part[] = [
+    footed(w + (jetty ? 0 : 0.03), low, d + (jetty ? 0 : 0.03), 0, 0, STONE),
+    box(W, h - low, D, 0, low, 0, wall),
+    gableWall(W, roofH * (D / (D + over * 2)), D, h, wall),
+    ...pitched(W + over * 2, roofH, D + over * 2, h - 0.02, roof),
+  ];
+  if (framed) {
+    const t = 0.02;
+    const posts = Math.max(1, Math.round(W / 0.17));
+    for (const side of [-1, 1]) {
+      const z = (side * D) / 2;
+      for (let i = 0; i <= posts; i += 1) parts.push(box(t, h - low, t, -W / 2 + (i / posts) * W, low, z, FRAME));
+      for (const y of [low, h - t]) parts.push(box(W + t, t, t, 0, y, z, FRAME));
+      parts.push(beam([-W / 2, low, z], [-W / 2 + W / posts, h - t, z], t * 0.8, FRAME), beam([W / 2, low, z], [W / 2 - W / posts, h - t, z], t * 0.8, FRAME));
+      const x = (side * W) / 2;
+      parts.push(
+        box(t, h - low + roofH * 0.7, t, x, low, 0, FRAME),
+        box(t, t, D, x, low, 0, FRAME),
+        box(t, t, D, x, h - t, 0, FRAME),
+        beam([x, h, -D * 0.36], [x, h + roofH * 0.52, 0], t * 0.8, FRAME),
+        beam([x, h, D * 0.36], [x, h + roofH * 0.52, 0], t * 0.8, FRAME)
+      );
+    }
+    if (jetty) for (let i = 0; i <= posts; i += 1) parts.push(beam([-w / 2 + (i / posts) * w, low - 0.05, d / 2], [-w / 2 + (i / posts) * w, low, D / 2], t * 0.8, FRAME));
+  }
+  if (door !== null) parts.push(...doorAt(door, d / 2 + 0.006));
+  for (const x of windows) {
+    parts.push(...windowAt(x, jetty ? low + 0.075 : Math.min(0.105, h - 0.105), D / 2 + 0.006, 0.055, 0.07, shutters));
+    parts.push(...put(windowAt(-x, jetty ? low + 0.075 : Math.min(0.105, h - 0.105), D / 2 + 0.006, 0.055, 0.07, shutters), 0, 0, 0, Math.PI));
+  }
+  if (o.dormer) {
+    const y = h + roofH * 0.2;
+    parts.push(box(0.11, 0.1, 0.12, 0, y - 0.02, D * 0.25, wall), ...windowAt(0, y + 0.005, D * 0.25 + 0.064, 0.045, 0.055, null));
+    parts.push(...put([gableWall(0.115, 0.05, 0.1, 0.08, wall), ...pitched(0.18, 0.075, 0.16, 0.075, roof, 0.016)], 0, y, D * 0.22, Math.PI / 2));
+  }
+  return parts;
+}
+
+/** Pointed roof with a flared brim and a gilded finial. */
+function spire(r: number, h: number, sides: number, x: number, y: number, z: number, skin: Skin): Part[] {
+  return [
+    lathe([[r * 0.9, -0.015], [r * 1.12, 0], [r * 0.72, h * 0.24], [r * 0.4, h * 0.55], [0.004, h]], sides, x, y, z, skin),
+    ball(0.014, x, y + h + 0.008, z, GOLD, 1, 0),
+    box(0.006, 0.05, 0.006, x, y + h, z, GOLD),
+  ];
+}
+
+function merlons(r: number, y: number, count: number, size: number, skin: Skin): Part[] {
+  return Array.from({ length: count }, (_, i) => {
+    const a = (i / count) * Math.PI * 2;
+    return paint(new THREE.BoxGeometry(size, size * 1.1, size * 0.8).translate(0, size / 2, r).rotateY(a).translate(0, y, 0), skin);
+  });
+}
+
+/** Round tower: battered base, string course and arrow slits. */
+function roundTower(r: number, h: number, x: number, z: number, skin: Skin, roof: Skin | null, roofH = r * 2.6): Part[] {
+  const out = [
+    tube(r, r * 1.1, h + SINK, 10, 0, -SINK, 0, skin),
+    tube(r * 1.1, r * 1.1, 0.02, 10, 0, h * 0.62, 0, DARK_STONE),
+    tube(r * 1.2, r, 0.05, 10, 0, h - 0.05, 0, skin),
+    ...[0.3, 0.75].flatMap((f, i) => [0, 2.1, 4.2].map((a) => paint(new THREE.BoxGeometry(0.014, 0.055, 0.012).translate(0, h * f, r * 1.05).rotateY(a + i), i ? GLASS : "#26221F"))),
+  ];
+  if (roof) out.push(...spire(r * 1.22, roofH, 10, 0, h, 0, roof));
+  else out.push(...merlons(r * 1.12, h, 8, r * 0.42, skin));
+  return put(out, x, 0, z);
+}
+
+const flag = (x: number, y: number, z: number, color: string, h = 0.26): Part[] => [
+  box(0.012, h, 0.012, x, y, z, FRAME),
+  ball(0.012, x, y + h, z, GOLD, 1, 0),
+  box(0.12, 0.07, 0.006, x + 0.064, y + h - 0.085, z, cloth(color)),
 ];
+/** Long hanging banner on a wall facing +z. */
+const banner = (x: number, y: number, z: number, color: string): Part[] => [
+  box(0.075, 0.01, 0.014, x, y + 0.13, z + 0.006, FRAME),
+  box(0.06, 0.13, 0.006, x, y, z + 0.006, cloth(color)),
+  box(0.022, 0.03, 0.008, x, y + 0.055, z + 0.007, GOLD),
+];
+const barrel = (x: number, z: number, s = 1): Part[] => [
+  lathe([[0.026 * s, 0], [0.034 * s, 0.032 * s], [0.026 * s, 0.066 * s], [0, 0.066 * s]], 8, x, 0, z, PLANKS),
+  tube(0.0335 * s, 0.0335 * s, 0.006, 8, x, 0.02 * s, z, IRON),
+  tube(0.0335 * s, 0.0335 * s, 0.006, 8, x, 0.042 * s, z, IRON),
+];
+const crate = (x: number, z: number, s = 0.07, y = 0): Part[] => [box(s, s, s, x, y, z, LIGHT_TIMBER), box(s + 0.004, 0.01, s + 0.004, x, y + s * 0.45, z, TIMBER)];
+const logs = (x: number, z: number, len = 0.22): Part[] =>
+  [[-0.022, 0], [0.022, 0], [0, 0.036]].map(([dz, y]) =>
+    paint(new THREE.CylinderGeometry(0.021, 0.021, len, 7).rotateZ(Math.PI / 2).translate(x, y + 0.02, z + dz), TIMBER)
+  );
+const lantern = (x: number, z: number): Part[] => [
+  box(0.014, 0.2, 0.014, x, 0, z, FRAME),
+  box(0.05, 0.01, 0.01, x + 0.02, 0.19, z, FRAME),
+  box(0.022, 0.03, 0.022, x + 0.038, 0.155, z, GLASS),
+];
+const bush = (x: number, z: number, r = 0.05, c = "#4E7F3C"): Part => ball(r, x, r * 0.55, z, [c, "leaf"], 0.8);
 
 /** Keyed by the simulation's building_type. */
 export const BUILDING_MODELS: Record<string, () => Part[]> = {
   temporary_shelter: () => [
-    cone(0.26, 0.38, 5, -0.05, -0.03, 0, "#CDB88C"),
-    tube(0.012, 0.012, 0.44, 4, -0.05, 0, 0, DARK_TIMBER),
-    tube(0.06, 0.07, 0.05, 6, 0.27, -0.01, 0.14, DARK_STONE),
-    cone(0.035, 0.09, 5, 0.27, 0.03, 0.14, "#F08A3A"),
+    // Hide tent over crossed poles, bedroll and a campfire.
+    ...pitched(0.4, 0.3, 0.4, 0, cloth("#C8AE82"), 0.016),
+    ...[-0.2, 0.2].flatMap((x) => [beam([x, -0.05, -0.2], [x, 0.36, 0.035], 0.016, FRAME), beam([x, -0.05, 0.2], [x, 0.36, -0.035], 0.016, FRAME)]),
+    box(0.02, 0.2, 0.14, -0.195, 0.02, 0, "#3A2A1E"),
+    box(0.2, 0.025, 0.09, 0.02, 0, 0, cloth("#8E4B3B")),
+    ...Array.from({ length: 6 }, (_, i) => ball(0.018, 0.32 + Math.cos(i) * 0.055, 0.005, 0.24 + Math.sin(i) * 0.055, DARK_STONE, 0.8, 0)),
+    beam([0.29, 0, 0.21], [0.35, 0.035, 0.27], 0.014, FRAME),
+    beam([0.35, 0, 0.21], [0.29, 0.035, 0.27], 0.014, FRAME),
+    cone(0.026, 0.08, 5, 0.32, 0.015, 0.24, EMBER),
+    ...logs(-0.05, -0.32, 0.16),
   ],
   family_home: () => [
-    wall(0.46, 0.25, 0.34, 0, 0, PLASTER),
-    gable(0.54, 0.24, 0.44, 0, 0.25, 0, TILE_ROOF),
-    box(0.08, 0.2, 0.08, 0.15, 0.3, -0.07, STONE),
-    box(0.09, 0.15, 0.02, -0.07, 0, 0.172, DARK_TIMBER),
-    box(0.07, 0.07, 0.02, 0.1, 0.09, 0.172, "#F0D48A"),
+    ...put(house({ w: 0.46, d: 0.32, h: 0.4, roofH: 0.26, roof: RED_TILES, jetty: true, door: -0.08, windows: [-0.14, 0.14], dormer: true }), 0, 0, -0.06),
+    ...chimney(0.17, -0.14, 0.72),
+    ...put(windowAt(0.12, 0.09, 0.166, 0.06, 0.07, "#8A4B3A"), 0, 0, -0.06),
+    // Kitchen garden behind a low fence.
+    ...[-0.36, 0.36].map((x) => box(0.012, 0.05, 0.2, x, 0.015, 0.28, LIGHT_TIMBER)),
+    ...[-0.25, 0.25].map((x) => box(0.23, 0.05, 0.012, x, 0.015, 0.38, LIGHT_TIMBER)),
+    ...[-0.36, -0.14, 0.14, 0.36].map((x) => box(0.018, 0.09, 0.018, x, -0.01, 0.38, TIMBER)),
+    bush(0.24, 0.29), bush(0.17, 0.33, 0.035, "#7BA04A"), ball(0.018, 0.27, 0.075, 0.31, "#E06C75", 1, 0), ball(0.016, 0.21, 0.07, 0.27, "#F2C14E", 1, 0),
+    ...barrel(-0.27, 0.16),
   ],
   storehouse: () => [
-    wall(0.66, 0.3, 0.44, 0, 0, TIMBER),
-    gable(0.74, 0.24, 0.54, 0, 0.3, 0, "#6E4A2C"),
-    box(0.2, 0.22, 0.02, 0, 0, 0.225, "#4A3322"),
-    box(0.12, 0.12, 0.12, 0.3, 0, 0.32, "#B08850"),
-    box(0.1, 0.1, 0.1, 0.17, 0, 0.36, "#9C7440"),
+    ...put(house({ w: 0.7, d: 0.44, h: 0.3, roofH: 0.28, roof: BROWN_TILES, wall: PLANKS, door: null }), 0, 0, -0.08),
+    // Wide barn doors with cross bracing.
+    box(0.25, 0.23, 0.02, 0, 0, 0.145, FRAME),
+    ...[-0.056, 0.056].flatMap((x) => [box(0.108, 0.21, 0.02, x, 0, 0.152, PLANKS), beam([x - 0.045, 0.02, 0.165], [x + 0.045, 0.19, 0.165], 0.014, LIGHT_TIMBER)]),
+    beam([0, 0.5, 0.1], [0, 0.5, 0.26], 0.022, FRAME),
+    box(0.005, 0.12, 0.005, 0, 0.38, 0.25, "#C9B183"),
+    ...crate(0.27, 0.26, 0.1), ...crate(0.37, 0.24, 0.075), ...crate(0.29, 0.25, 0.065, 0.1),
+    ...barrel(-0.25, 0.23), ...barrel(-0.33, 0.25), ...barrel(-0.28, 0.31, 0.85),
+    ball(0.04, 0.17, 0.028, 0.3, cloth("#D6C29A"), 0.9),
   ],
   granary: () => [
-    ...[-0.17, 0.17].flatMap((x) => [
-      tube(0.16, 0.16, 0.5, 9, x, -0.1, 0, "#D8C490"),
-      tube(0.166, 0.166, 0.03, 9, x, 0.2, 0, TIMBER),
-      cone(0.2, 0.2, 9, x, 0.4, 0, THATCH),
+    // Raised on staddle stones against rats.
+    ...[-0.19, 0.19].flatMap((x) => [
+      ...[-0.09, 0.09].flatMap((dx) => [-0.09, 0.09].map((z) => tube(0.03, 0.022, 0.07 + SINK, 6, x + dx, -SINK, z - 0.04, STONE))),
+      tube(0.17, 0.155, 0.34, 12, x, 0.07, -0.04, PLANKS),
+      ...[0.1, 0.22, 0.35].map((y) => tube(0.176, 0.176, 0.014, 12, x, y, -0.04, FRAME)),
+      lathe([[0.2, 0.39], [0.225, 0.41], [0.13, 0.55], [0.03, 0.66], [0, 0.67]], 12, x, 0, -0.04, THATCH),
+      box(0.075, 0.12, 0.02, x, 0.14, 0.125, DARK_PLANKS),
     ]),
-    box(0.07, 0.12, 0.02, 0, 0, 0.16, DARK_TIMBER),
+    beam([0.19, 0, 0.27], [0.19, 0.16, 0.14], 0.016, LIGHT_TIMBER),
+    ...[[0, 0.24], [-0.07, 0.29], [0.05, 0.31]].map(([x, z]) => ball(0.045, x, 0.032, z, cloth("#D6C29A"), 0.85)),
+    ...[[-0.3, 0.26], [-0.22, 0.32]].flatMap(([x, z]) => [tube(0.02, 0.036, 0.09, 7, x, 0, z, STRAW), cone(0.04, 0.05, 7, x, 0.08, z, STRAW)]),
   ],
   well: () => [
-    tube(0.17, 0.18, 0.24, 10, 0, -0.1, 0, STONE),
-    tube(0.13, 0.13, 0.01, 10, 0, 0.138, 0, "#2C6E8C"),
-    box(0.03, 0.4, 0.03, -0.16, 0, 0, DARK_TIMBER),
-    box(0.03, 0.4, 0.03, 0.16, 0, 0, DARK_TIMBER),
-    gable(0.44, 0.13, 0.3, 0, 0.38, 0, TILE_ROOF),
-    box(0.05, 0.06, 0.05, 0, 0.24, 0, TIMBER),
+    tube(0.17, 0.18, 0.13 + SINK, 14, 0, -SINK, 0, STONE),
+    tube(0.185, 0.185, 0.02, 14, 0, 0.12, 0, PALE_STONE),
+    tube(0.135, 0.135, 0.004, 14, 0, 0.139, 0, "#1D4C66"),
+    ...[-0.17, 0.17].map((x) => box(0.026, 0.4, 0.03, x, 0, 0, FRAME)),
+    paint(new THREE.CylinderGeometry(0.022, 0.022, 0.32, 8).rotateZ(Math.PI / 2).translate(0, 0.3, 0), TIMBER),
+    beam([0.17, 0.3, 0], [0.21, 0.3, 0.05], 0.012, IRON),
+    box(0.006, 0.1, 0.006, 0.03, 0.2, 0, "#CDB98C"),
+    lathe([[0.02, 0], [0.028, 0.045], [0, 0.03]], 8, 0.03, 0.155, 0, PLANKS),
+    ...pitched(0.46, 0.14, 0.32, 0.38, RED_TILES, 0.02),
+    footed(0.6, 0.008, 0.6, 0, 0, DARK_STONE),
+    ...barrel(0.24, 0.2, 0.8),
   ],
   farm_plot: () => [
-    // Crops themselves are painted on the ground; this is the fence and scarecrow.
-    ...[-0.43, 0.43].flatMap((v) => [box(0.88, 0.02, 0.02, 0, 0.09, v, TIMBER), box(0.02, 0.02, 0.88, v, 0.09, 0, TIMBER)]),
-    ...[-0.43, 0, 0.43].flatMap((x) => [-0.43, 0.43].map((z) => box(0.03, 0.22, 0.03, x, -0.08, z, DARK_TIMBER))),
-    box(0.02, 0.3, 0.02, 0.18, 0, -0.12, DARK_TIMBER),
-    box(0.18, 0.02, 0.02, 0.18, 0.2, -0.12, DARK_TIMBER),
-    cone(0.05, 0.07, 6, 0.18, 0.28, -0.12, THATCH),
+    // Crops grow in `cropGeometry`; this is the fence, gate and scarecrow.
+    ...[-0.46, 0.46].flatMap((v) => [0.05, 0.1].flatMap((y) => [
+      ...(v > 0 ? [-0.29, 0.29].map((x) => box(0.34, 0.016, 0.012, x, y, v, LIGHT_TIMBER)) : [box(0.92, 0.016, 0.012, 0, y, v, LIGHT_TIMBER)]),
+      box(0.012, 0.016, 0.92, v, y, 0, LIGHT_TIMBER),
+    ])),
+    ...[-0.46, -0.12, 0.12, 0.46].flatMap((x) => [-0.46, 0.46].map((z) => box(0.024, 0.16 + SINK, 0.024, x, -SINK, z, TIMBER))),
+    ...[-0.46, 0.46].map((x) => box(0.024, 0.16 + SINK, 0.024, x, -SINK, 0, TIMBER)),
+    box(0.016, 0.27, 0.016, 0.24, 0, -0.16, FRAME),
+    box(0.2, 0.014, 0.014, 0.24, 0.18, -0.16, FRAME),
+    lathe([[0.045, 0.08], [0.03, 0.2], [0, 0.205]], 7, 0.24, 0, -0.16, cloth("#7C5A8C")),
+    ball(0.03, 0.24, 0.24, -0.16, STRAW),
+    lathe([[0.055, 0], [0.026, 0.008], [0.018, 0.05], [0, 0.055]], 8, 0.24, 0.26, -0.16, "#6E4A2C"),
   ],
-  communal_hall: () => hall(THATCH, PLASTER, flag(-0.36, 0.45, 0, "#3E7CB1")),
-  learning_hall: () => hall(SLATE, PLASTER, [box(0.16, 0.22, 0.16, 0, 0.5, 0, PLASTER), cone(0.15, 0.18, 4, 0, 0.72, 0, SLATE)]),
+  communal_hall: () => [
+    // Long feasting hall with carved gable beams.
+    ...put(house({ w: 0.8, d: 0.4, h: 0.27, roofH: 0.36, roof: THATCH, wall: OCHRE, door: null, windows: [-0.29, 0.29], over: 0.06 }), 0, 0, -0.08),
+    ...[-0.46, 0.46].flatMap((x) => [beam([x, 0.52, -0.02], [x, 0.7, -0.14], 0.022, FRAME), beam([x, 0.52, -0.14], [x, 0.7, -0.02], 0.022, FRAME)]),
+    // Porch.
+    ...put([...pitched(0.24, 0.13, 0.28, 0.2, THATCH), gableWall(0.18, 0.1, 0.2, 0.205, OCHRE)], 0, 0, 0.18, Math.PI / 2),
+    ...[-0.1, 0.1].map((x) => box(0.026, 0.22, 0.026, x, 0, 0.28, FRAME)),
+    ...doorAt(0, 0.13, 0.12, 0.18),
+    ...banner(-0.17, 0.09, 0.13, "#3E7CB1"), ...banner(0.17, 0.09, 0.13, "#3E7CB1"),
+    ...[-0.24, 0.24].flatMap((x) => [box(0.16, 0.012, 0.05, x, 0.06, 0.33, LIGHT_TIMBER), ...[-0.06, 0.06].map((dx) => box(0.014, 0.06, 0.04, x + dx, 0, 0.33, FRAME))]),
+    ...chimney(0.2, -0.08, 0.62, 0.07),
+  ],
+  learning_hall: () => [
+    ...put(house({ w: 0.64, d: 0.36, h: 0.32, roofH: 0.26, roof: SLATE, wall: CREAM, door: -0.16, windows: [0.02, 0.16, 0.28], shutters: null }), 0.08, 0, -0.05),
+    // Bell tower.
+    footed(0.2, 0.62, 0.2, -0.3, -0.02, PALE_STONE),
+    ...windowAt(-0.3, 0.3, 0.086, 0.05, 0.12, null),
+    ...[-0.08, 0.08].flatMap((x) => [-0.08, 0.08].map((z) => box(0.03, 0.13, 0.03, -0.3 + x, 0.62, z - 0.02, PALE_STONE))),
+    lathe([[0.045, 0], [0.034, 0.03], [0.022, 0.06], [0, 0.065]], 8, -0.3, 0.645, -0.02, GOLD),
+    box(0.23, 0.02, 0.23, -0.3, 0.745, -0.02, FRAME),
+    ...put(spire(0.15, 0.3, 4, 0, 0, 0, SLATE), -0.3, 0.765, -0.02, Math.PI / 4),
+    bush(0.36, 0.22), bush(0.24, 0.23, 0.04), ...lantern(-0.12, 0.3),
+  ],
   basic_workshop: () => [
-    wall(0.4, 0.26, 0.4, -0.14, 0, TIMBER),
-    gable(0.46, 0.2, 0.5, -0.14, 0.26, 0, SLATE),
-    ...[-0.17, 0.17].map((z) => box(0.03, 0.24, 0.03, 0.34, 0, z, DARK_TIMBER)),
-    box(0.34, 0.025, 0.46, 0.21, 0.24, 0, "#7C6A4C"),
-    box(0.18, 0.09, 0.1, 0.2, 0, 0, "#B08850"),
-    box(0.04, 0.04, 0.34, 0.12, 0, 0.32, "#C79A5C"),
-    box(0.04, 0.04, 0.34, 0.18, 0, 0.32, "#B88A4C"),
+    ...put(house({ w: 0.36, d: 0.44, h: 0.27, roofH: 0.22, roof: SLATE, wall: PLANKS, door: 0, windows: [] }), -0.2, 0, -0.03),
+    ...chimney(-0.32, -0.18, 0.56),
+    // Open lean-to over the saw bench.
+    ...[-0.2, 0.2].map((z) => box(0.024, 0.2, 0.024, 0.4, 0, z - 0.03, FRAME)),
+    paint(new THREE.BoxGeometry(0.48, 0.022, 0.5).rotateZ(-0.17).translate(0.2, 0.25, -0.03), SLATE),
+    box(0.22, 0.014, 0.09, 0.2, 0.085, -0.03, LIGHT_TIMBER),
+    ...[0.11, 0.29].map((x) => box(0.016, 0.085, 0.08, x, 0, -0.03, FRAME)),
+    paint(new THREE.CylinderGeometry(0.05, 0.05, 0.006, 14).rotateX(Math.PI / 2).translate(0.21, 0.1, -0.03), STEEL),
+    ...logs(0.2, 0.32, 0.28), ...logs(0.23, -0.34, 0.24),
+    ...[0, 1, 2].map((i) => box(0.2, 0.012, 0.045, -0.12, 0.014 * i, 0.34, LIGHT_TIMBER)),
   ],
-  guild_hall: () => hall("#6B4A8E", STONE, [...flag(-0.36, 0.45, 0, "#8B5FBF"), ...flag(0.34, 0.45, 0, "#E5C171")]),
+  guild_hall: () => [
+    ...put(house({ w: 0.7, d: 0.42, h: 0.42, roofH: 0.3, roof: VIOLET_TILES, jetty: true, wall: CREAM, door: null, windows: [-0.27, 0.27, 0.13, -0.13], shutters: "#5F4787", dormer: true }), 0, 0, -0.08),
+    ...doorAt(0, 0.135, 0.13, 0.175, ["#6B4AA8", "planks"]),
+    ...[-0.27, 0.27].flatMap((x) => windowAt(x, 0.07, 0.136, 0.08, 0.08, null)),
+    ...banner(-0.13, 0.05, 0.14, "#8B5FBF"), ...banner(0.13, 0.05, 0.14, "#D9A93B"),
+    ...chimney(-0.28, -0.2, 0.8), ...flag(0.38, 0.66, -0.08, "#8B5FBF"),
+    // Sign on an iron bracket.
+    box(0.012, 0.012, 0.12, 0.36, 0.27, 0.2, IRON), box(0.01, 0.08, 0.08, 0.36, 0.18, 0.215, GOLD),
+    ...lantern(0.33, 0.33), ...barrel(-0.36, 0.22),
+  ],
   administrative_hall: () => [
-    wall(0.84, 0.1, 0.62, 0, 0, STONE),
-    box(0.7, 0.34, 0.42, 0, 0.1, -0.04, "#DCD4C2"),
-    ...[-0.27, -0.09, 0.09, 0.27].map((x) => tube(0.03, 0.03, 0.34, 7, x, 0.1, 0.24, "#F0E9DA")),
-    gable(0.78, 0.18, 0.66, 0, 0.44, 0, SLATE),
-    tube(0.11, 0.12, 0.26, 8, 0, 0.54, 0, "#DCD4C2"),
-    cone(0.14, 0.18, 8, 0, 0.8, 0, "#D9A93B"),
+    // Marble steps, columned front and a gilded dome.
+    footed(0.9, 0.04, 0.74, 0, 0, PALE_STONE), box(0.82, 0.03, 0.64, 0, 0.04, -0.02, PALE_STONE),
+    box(0.72, 0.36, 0.42, 0, 0.07, -0.1, CREAM),
+    ...[-0.36, 0.36].flatMap((x) => [-0.31, 0.11].map((z) => box(0.04, 0.36, 0.04, x, 0.07, z, PALE_STONE))),
+    ...[-0.3, -0.18, -0.06, 0.06, 0.18, 0.3].flatMap((x) => [
+      lathe([[0.03, 0], [0.024, 0.02], [0.02, 0.28], [0.032, 0.31]], 9, x, 0.07, 0.23, "#F4EEDF"),
+      box(0.066, 0.016, 0.066, x, 0.375, 0.23, PALE_STONE),
+    ]),
+    box(0.76, 0.04, 0.62, 0, 0.39, -0.02, PALE_STONE),
+    ...put([...pitched(0.62, 0.17, 0.78, 0.43, SLATE), gableWall(0.6, 0.15, 0.7, 0.43, CREAM)], 0, 0, -0.02, Math.PI / 2),
+    ...doorAt(0, 0.115, 0.12, 0.24, ["#7A3B2E", "planks"]).map((g) => g.translate(0, 0.07, 0)),
+    ...[-0.24, -0.13, 0.13, 0.24].flatMap((x) => windowAt(x, 0.2, 0.112, 0.05, 0.12, null)),
+    tube(0.13, 0.14, 0.16, 12, 0, 0.52, -0.08, PALE_STONE),
+    ...Array.from({ length: 6 }, (_, i) => paint(new THREE.BoxGeometry(0.03, 0.07, 0.01).translate(0, 0.6, 0.136).rotateY((i / 6) * Math.PI * 2).translate(0, 0, -0.08), GLASS)),
+    lathe([[0.155, 0], [0.145, 0.06], [0.1, 0.12], [0.03, 0.155], [0.012, 0.2], [0, 0.24]], 14, 0, 0.68, -0.08, GOLD),
+    ...flag(0.33, 0.43, 0.24, "#3E7CB1", 0.3), ...flag(-0.33, 0.43, 0.24, "#3E7CB1", 0.3),
   ],
   marketplace: () => [
-    wall(0.86, 0.02, 0.86, 0, 0, "#B9AD93"),
-    ...([[-0.24, -0.2, "#C8453B"], [0.24, -0.16, "#E5B93C"], [0, 0.24, "#3E7CB1"]] as const).flatMap(([x, z, c]) => [
-      box(0.28, 0.1, 0.16, x, 0.02, z, TIMBER),
-      ...[-0.13, 0.13].flatMap((dx) => [-0.1, 0.1].map((dz) => box(0.018, 0.27, 0.018, x + dx, 0.02, z + dz, DARK_TIMBER))),
-      gable(0.34, 0.1, 0.28, x, 0.28, z, c),
-      box(0.05, 0.05, 0.05, x - 0.07, 0.12, z, "#D9682B"),
-      box(0.05, 0.05, 0.05, x + 0.05, 0.12, z, "#6BA34A"),
-    ]),
+    footed(0.92, 0.012, 0.92, 0, 0, DARK_STONE),
+    ...([[-0.27, -0.25, "#C8453B", 0], [0.27, -0.25, "#E0A92F", 0], [-0.28, 0.25, "#3E7CB1", Math.PI], [0.28, 0.25, "#5C9A4A", Math.PI]] as const).flatMap(([x, z, c, r]) =>
+      put([
+        box(0.3, 0.09, 0.12, 0, 0, 0.03, PLANKS), box(0.32, 0.012, 0.15, 0, 0.09, 0.03, LIGHT_TIMBER),
+        ...[-0.15, 0.15].flatMap((dx) => [box(0.014, 0.27, 0.014, dx, 0, 0.1, FRAME), box(0.014, 0.32, 0.014, dx, 0, -0.1, FRAME)]),
+        // Striped awning.
+        ...Array.from({ length: 6 }, (_, i) => paint(new THREE.BoxGeometry(0.059, 0.01, 0.27).rotateX(0.24).translate(-0.147 + i * 0.059, 0.3, 0.01), cloth(i % 2 ? "#F2E8D2" : c))),
+        ...Array.from({ length: 6 }, (_, i) => box(0.05, 0.03, 0.006, -0.147 + i * 0.059, 0.238, 0.142, cloth(i % 2 ? "#F2E8D2" : c))),
+        // Baskets of wares.
+        ...["#D9682B", "#7DAA46", "#C43D45", "#E8C15A"].flatMap((w, i) => {
+          const wx = -0.11 + i * 0.073;
+          return [tube(0.03, 0.024, 0.024, 7, wx, 0.102, 0.04, STRAW), ...[[0, 0], [0.012, 0.012], [-0.012, 0.008]].map(([a, b]) => ball(0.013, wx + a, 0.132, 0.04 + b, w, 1, 0))];
+        }),
+      ], x, 0, z, r)
+    ),
+    // Fountain in the middle.
+    tube(0.1, 0.11, 0.06, 12, 0, 0, 0, PALE_STONE), tube(0.085, 0.085, 0.004, 12, 0, 0.06, 0, "#5FB4CF"),
+    lathe([[0.024, 0], [0.016, 0.1], [0.05, 0.13], [0.012, 0.14], [0.01, 0.18], [0, 0.19]], 9, 0, 0.05, 0, PALE_STONE),
+    ...barrel(0.03, -0.38, 0.9), ...crate(-0.05, -0.38), ...crate(0.42, 0.02, 0.06),
   ],
   smeltery: () => [
-    tube(0.17, 0.27, 0.56, 9, -0.12, -0.08, 0, DARK_STONE),
-    tube(0.1, 0.17, 0.2, 9, -0.12, 0.48, 0, "#5C5852"),
-    box(0.12, 0.12, 0.06, -0.12, 0, 0.22, "#FF8A2E"),
-    wall(0.3, 0.2, 0.36, 0.25, 0, STONE),
-    gable(0.36, 0.14, 0.44, 0.25, 0.2, 0, "#4F4A44"),
-    cone(0.12, 0.1, 6, 0.28, 0, 0.33, "#7A5648"),
+    // Brick blast furnace fed by a ramp, with a casting shed.
+    lathe([[0.27, -SINK], [0.25, 0.1], [0.19, 0.34], [0.13, 0.52], [0.125, 0.72], [0.15, 0.75], [0.1, 0.75], [0, 0.7]], 12, -0.15, 0, -0.06, ["#8D6A58", "stone"]),
+    ...[0.12, 0.34, 0.54].map((y, i) => tube([0.25, 0.195, 0.135][i], [0.255, 0.2, 0.14][i], 0.02, 12, -0.15, y, -0.06, IRON)),
+    tube(0.1, 0.1, 0.01, 10, -0.15, 0.735, -0.06, EMBER),
+    box(0.15, 0.15, 0.08, -0.15, 0, 0.17, DARK_STONE), box(0.09, 0.09, 0.09, -0.15, 0.01, 0.172, EMBER),
+    box(0.03, 0.012, 0.2, -0.15, 0.002, 0.3, EMBER),
+    ...put([...pitched(0.4, 0.16, 0.42, 0.24, DARK_SLATE), ...[-0.15, 0.15].flatMap((x) => [-0.14, 0.14].map((z) => box(0.028, 0.26, 0.028, x, 0, z, FRAME)))], 0.25, 0, -0.08),
+    ...[0, 1, 2].flatMap((i) => [box(0.09, 0.022, 0.035, 0.2 + (i % 2) * 0.04, 0.022 * i, -0.05, "#B4653A"), box(0.09, 0.022, 0.035, 0.32, 0.022 * i, -0.13, "#8C939C")]),
+    ...[[0.3, 0.3, 0.09], [0.21, 0.34, 0.06], [0.38, 0.34, 0.06]].map(([x, z, r]) => ball(r, x, 0, z, "#6B4536", 0.7, 1)),
+    ball(0.075, 0.06, 0, 0.36, "#2C2A2A", 0.6, 1),
   ],
   smithy: () => [
-    wall(0.42, 0.26, 0.42, -0.16, 0, STONE),
-    gable(0.48, 0.2, 0.52, -0.16, 0.26, 0, "#4F4A44"),
-    box(0.13, 0.62, 0.13, -0.28, -0.02, -0.12, DARK_STONE),
-    ...[-0.17, 0.17].map((z) => box(0.03, 0.24, 0.03, 0.36, 0, z, DARK_TIMBER)),
-    box(0.36, 0.025, 0.46, 0.21, 0.24, 0, "#5B4330"),
-    box(0.02, 0.14, 0.16, 0.055, 0.02, 0, "#FF7A24"),
-    tube(0.045, 0.05, 0.07, 6, 0.24, 0, 0.02, TIMBER),
-    box(0.15, 0.05, 0.07, 0.24, 0.07, 0.02, "#3B3E44"),
+    ...put(house({ w: 0.4, d: 0.46, h: 0.27, roofH: 0.25, roof: DARK_SLATE, wall: STONE, framed: false, door: 0.02, windows: [] }), -0.22, 0, -0.04),
+    ...chimney(-0.36, -0.2, 0.68, 0.12, DARK_STONE),
+    // Open forge.
+    ...[-0.22, 0.2].map((z) => box(0.03, 0.22, 0.03, 0.42, 0, z - 0.02, FRAME)),
+    paint(new THREE.BoxGeometry(0.48, 0.024, 0.54).rotateZ(-0.16).translate(0.21, 0.265, -0.02), DARK_SLATE),
+    box(0.17, 0.1, 0.17, 0.12, 0, -0.14, DARK_STONE), box(0.12, 0.012, 0.12, 0.12, 0.1, -0.14, EMBER),
+    lathe([[0.09, 0], [0.05, 0.08], [0.035, 0.2]], 4, 0.12, 0.19, -0.14, IRON),
+    tube(0.045, 0.05, 0.07, 9, 0.26, 0, 0.06, TIMBER),
+    box(0.1, 0.022, 0.05, 0.26, 0.092, 0.06, IRON), box(0.05, 0.03, 0.034, 0.26, 0.07, 0.06, IRON), cone(0.018, 0.05, 6, 0.33, 0.08, 0.06, IRON),
+    ...barrel(0.38, 0.26), tube(0.028, 0.028, 0.004, 8, 0.38, 0.066, 0.26, "#2F6D8A"),
+    // Finished blades on a rack.
+    box(0.2, 0.014, 0.014, 0.12, 0.13, 0.32, FRAME), ...[0.03, 0.21].map((x) => box(0.016, 0.14, 0.016, x, 0, 0.32, FRAME)),
+    ...[0.07, 0.12, 0.17].flatMap((x) => [box(0.012, 0.13, 0.004, x, 0.02, 0.335, STEEL), box(0.034, 0.008, 0.01, x, 0.135, 0.335, GOLD)]),
+    box(0.07, 0.07, 0.012, -0.22, 0.2, 0.205, IRON),
   ],
   arcane_academy: () => [
-    wall(0.6, 0.3, 0.44, 0.06, 0, "#CFC8DC"),
-    gable(0.66, 0.2, 0.52, 0.06, 0.3, 0, "#4A3F7A"),
-    tube(0.14, 0.17, 0.92, 8, -0.27, -0.1, 0, "#BDB4D0"),
-    cone(0.2, 0.34, 8, -0.27, 0.82, 0, "#4A3F7A"),
-    paint(new THREE.OctahedronGeometry(0.065).scale(1, 1.5, 1).translate(-0.27, 1.27, 0), "#B07CFF"),
-    box(0.1, 0.16, 0.02, 0.1, 0, 0.225, "#6B4AA8"),
+    ...put(house({ w: 0.56, d: 0.38, h: 0.36, roofH: 0.28, roof: VIOLET_TILES, wall: ["#D6CFE2", "stone"], framed: false, door: 0.02, windows: [-0.16, 0.18], shutters: null }), 0.13, 0, -0.08),
+    ...roundTower(0.15, 0.78, -0.27, -0.06, ["#C3BAD6", "stone"], VIOLET_TILES, 0.44),
+    ...roundTower(0.075, 0.56, 0.38, -0.24, ["#C3BAD6", "stone"], VIOLET_TILES, 0.26),
+    // Floating crystal and rune circle.
+    tube(0.11, 0.12, 0.02, 12, -0.12, 0, 0.32, PALE_STONE), tube(0.09, 0.09, 0.004, 12, -0.12, 0.02, 0.32, ARCANE), tube(0.075, 0.075, 0.006, 12, -0.12, 0.02, 0.32, DARK_STONE),
+    paint(new THREE.OctahedronGeometry(0.04).scale(1, 1.7, 1).translate(-0.12, 0.15, 0.32), ARCANE),
+    ...[0, 2.1, 4.2].map((a) => paint(new THREE.OctahedronGeometry(0.016).scale(1, 1.6, 1).translate(-0.12 + Math.cos(a) * 0.08, 0.11, 0.32 + Math.sin(a) * 0.08), ARCANE)),
+    ...banner(0.03, 0.16, 0.115, "#6B4AA8"), ...lantern(0.3, 0.28), bush(0.4, 0.2, 0.05, "#5B6FA8"),
   ],
-  // Walls show as a post here; WALL_ARMS reach out to whichever neighbours they join.
+  // Walls stand as a post or tower; WALL_ARMS reach out to whichever neighbours they join.
   palisade: () => [
-    ...[-0.075, 0, 0.075].flatMap((x) => [tube(0.045, 0.05, 0.5, 6, x, -0.12, 0, x === 0 ? "#9A6C41" : TIMBER), cone(0.045, 0.09, 6, x, 0.38, 0, "#C79A5C")]),
+    ...[-0.075, 0, 0.075].flatMap((x, i) => stake(x, 0, 0.44 + (i === 1 ? 0.05 : 0), i)),
+    ...[-0.04, 0.04].flatMap((x, i) => stake(x, 0.06, 0.4, i + 1)),
   ],
   stone_wall: () => [
-    box(0.26, 0.6, 0.26, 0, -0.12, 0, STONE),
-    ...[-0.09, 0.09].flatMap((x) => [-0.09, 0.09].map((z) => box(0.08, 0.08, 0.08, x, 0.48, z, "#BDB8AD"))),
+    tube(0.15, 0.175, 0.56 + SINK, 10, 0, -SINK, 0, STONE),
+    tube(0.175, 0.15, 0.04, 10, 0, 0.53, 0, STONE),
+    ...merlons(0.15, 0.57, 7, 0.07, PALE_STONE),
+    box(0.014, 0.07, 0.32, 0, 0.3, 0, "#26221F"),
   ],
   gate: () => [
-    ...[-0.38, 0.38].flatMap((x) => [
-      box(0.24, 0.74, 0.3, x, -0.12, 0, STONE),
-      ...[-0.07, 0.07].map((dx) => box(0.08, 0.08, 0.3, x + dx, 0.62, 0, "#BDB8AD")),
+    ...[-0.335, 0.335].flatMap((x) => [
+      ...put([tube(0.15, 0.17, 0.72 + SINK, 10, 0, -SINK, 0, STONE), tube(0.175, 0.15, 0.04, 10, 0, 0.69, 0, STONE), ...merlons(0.15, 0.73, 7, 0.07, PALE_STONE)], x, 0, 0),
+      ...banner(x, 0.4, 0.155, "#A8322D"),
+      ...put(banner(-x, 0.4, 0.155, "#A8322D"), 0, 0, 0, Math.PI),
     ]),
-    box(0.54, 0.14, 0.24, 0, 0.44, 0, DARK_STONE),
-    ...[-0.13, 0.13].map((x) => box(0.25, 0.42, 0.05, x, 0, 0, TIMBER)),
-    ...[0.1, 0.3].map((y) => box(0.52, 0.03, 0.07, 0, y, 0, "#3B3E44")),
+    // Arched passage with a raised portcullis.
+    paint(archShape(0.56, 0.62, 0.19, 0.3, 0.24), STONE),
+    ...[-0.2, -0.07, 0.07, 0.2].map((x) => box(0.07, 0.07, 0.24, x, 0.62, 0, PALE_STONE)),
+    ...[-0.12, -0.06, 0, 0.06, 0.12].map((x) => box(0.012, 0.16, 0.012, x, 0.3, 0.02, IRON)),
+    ...[0.32, 0.38].map((y) => box(0.36, 0.01, 0.012, 0, y, 0.02, IRON)),
+    ...[-1, 1].map((s) => paint(new THREE.BoxGeometry(0.17, 0.34, 0.02).translate(s * 0.085, 0.17, 0).rotateY(-s * 1.25).translate(-s * -0.19, 0, 0.1), DARK_PLANKS)),
   ],
   watchtower: () => [
-    wall(0.4, 0.62, 0.4, 0, 0, STONE),
-    box(0.44, 0.05, 0.44, 0, 0.6, 0, DARK_TIMBER),
-    ...[-0.19, 0.19].flatMap((x) => [-0.19, 0.19].map((z) => box(0.035, 0.32, 0.035, x, 0.65, z, DARK_TIMBER))),
-    ...[-0.2, 0.2].flatMap((v) => [box(0.42, 0.11, 0.03, 0, 0.65, v, TIMBER), box(0.03, 0.11, 0.42, v, 0.65, 0, TIMBER)]),
-    cone(0.36, 0.28, 4, 0, 0.96, 0, TILE_ROOF),
-    box(0.1, 0.18, 0.02, 0, 0, 0.205, DARK_TIMBER),
+    footed(0.42, 0.05, 0.42, 0, 0, DARK_STONE),
+    paint(new THREE.CylinderGeometry(0.235, 0.285, 0.66 + SINK, 4).rotateY(Math.PI / 4).translate(0, (0.66 - SINK) / 2, 0), STONE),
+    ...[0, 1, 2, 3].flatMap((i) => put([
+      box(0.02, 0.08, 0.012, 0, 0.42, 0.176, "#26221F"),
+      ...[-0.13, 0.13].map((x) => beam([x, 0.58, 0.165], [x, 0.68, 0.235], 0.02, FRAME)),
+      box(0.46, 0.09, 0.016, 0, 0.7, 0.225, PLANKS), box(0.48, 0.016, 0.026, 0, 0.79, 0.225, FRAME),
+      box(0.028, 0.28, 0.028, 0.215, 0.7, 0.215, FRAME),
+    ], 0, 0, 0, (i * Math.PI) / 2)),
+    box(0.48, 0.03, 0.48, 0, 0.67, 0, PLANKS),
+    ...put(spire(0.36, 0.34, 4, 0, 0, 0, RED_TILES), 0, 0.97, 0, Math.PI / 4),
+    ...flag(0, 1.32, 0, "#C8453B", 0.17), box(0.03, 0.045, 0.03, 0, 0.88, 0, GLASS),
+    ...doorAt(0, 0.205, 0.09, 0.17),
+    ...barrel(0.28, 0.12, 0.8), ...crate(0.27, 0.22, 0.05),
   ],
   barracks: () => [
-    wall(0.8, 0.28, 0.34, 0, -0.16, STONE),
-    gable(0.88, 0.2, 0.44, 0, 0.28, -0.16, "#8C2F2B"),
-    box(0.12, 0.18, 0.02, 0, 0, 0.02, DARK_TIMBER),
-    ...flag(-0.38, 0.4, -0.16, "#C8453B"),
-    // Training yard: a weapon rack and two straw targets.
-    box(0.3, 0.02, 0.03, -0.24, 0.16, 0.34, DARK_TIMBER),
-    ...[-0.36, -0.24, -0.12].map((x) => box(0.015, 0.32, 0.015, x, 0, 0.34, "#C9CDD3")),
-    ...[0.14, 0.36].flatMap((x) => [tube(0.06, 0.06, 0.18, 7, x, 0.05, 0.34, THATCH), box(0.02, 0.1, 0.02, x, -0.03, 0.34, DARK_TIMBER)]),
+    ...put(house({ w: 0.78, d: 0.34, h: 0.3, roofH: 0.24, roof: ["#8F332C", "tiles"], wall: STONE, framed: false, door: 0, windows: [-0.28, -0.15, 0.15, 0.28], shutters: "#6A2A25" }), 0, 0, -0.22),
+    ...chimney(0.25, -0.34, 0.6),
+    ...banner(-0.08, 0.14, -0.045, "#C8453B").map((g) => g.translate(-0.01, 0, 0)), ...banner(0.09, 0.14, -0.045, "#C8453B"),
+    ...flag(-0.42, 0.3, -0.22, "#C8453B", 0.42),
+    // Drill yard: weapon rack, straw targets and a training post.
+    ...[-0.4, -0.12].map((x) => box(0.016, 0.16, 0.016, x, 0, 0.26, FRAME)), ...[0.06, 0.14].map((y) => box(0.3, 0.012, 0.014, -0.26, y, 0.26, FRAME)),
+    ...[-0.36, -0.3, -0.24, -0.18].flatMap((x, i) => i % 2
+      ? [box(0.014, 0.17, 0.005, x, 0.01, 0.272, STEEL), box(0.04, 0.008, 0.01, x, 0.15, 0.272, GOLD)]
+      : [box(0.009, 0.26, 0.009, x, 0, 0.272, LIGHT_TIMBER), cone(0.012, 0.035, 5, x, 0.26, 0.272, STEEL)]),
+    ...[0.18, 0.36].flatMap((x) => [
+      ...["#E9DDBB", "#C8453B", "#E9DDBB", "#C8453B"].map((c, i) => paint(new THREE.CylinderGeometry(0.066 - i * 0.017, 0.066 - i * 0.017, 0.024, 14).rotateX(Math.PI / 2 - 0.2).translate(x, 0.115, 0.3 + i * 0.003), c)),
+      beam([x - 0.045, 0, 0.32], [x, 0.16, 0.28], 0.012, FRAME), beam([x + 0.045, 0, 0.32], [x, 0.16, 0.28], 0.012, FRAME),
+    ]),
+    ...[0.03].flatMap((x) => [box(0.026, 0.19, 0.026, x, 0, 0.2, FRAME), box(0.13, 0.016, 0.016, x, 0.13, 0.2, FRAME), ball(0.026, x, 0.2, 0.2, STRAW), tube(0.034, 0.03, 0.1, 7, x, 0.07, 0.2, STRAW)]),
   ],
 };
 
+function stake(x: number, z: number, h: number, i: number): Part[] {
+  return [tube(0.04, 0.045, h + SINK, 7, x, -SINK, z, [["#8A6038", "#7B5431", "#96693F"][i % 3], "beam"]), cone(0.04, 0.09, 7, x, h, z, ["#C79A5C", "beam"])];
+}
+
+/** A wall panel with an arched opening through it. */
+function archShape(w: number, h: number, r: number, spring: number, depth: number): THREE.BufferGeometry {
+  const s = new THREE.Shape([new THREE.Vector2(-w / 2, -SINK), new THREE.Vector2(-r, -SINK), new THREE.Vector2(-r, spring - 0.06)]);
+  for (let i = 1; i <= 8; i += 1) {
+    const a = Math.PI - (i / 8) * Math.PI;
+    s.lineTo(Math.cos(a) * r, spring - 0.06 + Math.sin(a) * r * 1.1);
+  }
+  s.lineTo(r, -SINK);
+  s.lineTo(w / 2, -SINK);
+  s.lineTo(w / 2, h);
+  s.lineTo(-w / 2, h);
+  return new THREE.ExtrudeGeometry(s, { depth, bevelEnabled: false }).translate(0, 0, -depth / 2);
+}
+
 /** Half a wall section, from the middle of a tile to its +x edge, turned towards each neighbour it joins. */
-export const WALL_ARMS: Record<string, () => THREE.BufferGeometry> = {
+export const WALL_ARMS: Record<string, () => Part> = {
   palisade: () =>
-    merge([0.15, 0.25, 0.35, 0.45].flatMap((x, i) => [
-      tube(0.045, 0.05, 0.46, 6, x, -0.12, 0, i % 2 ? TIMBER : "#7C5531"),
-      cone(0.045, 0.09, 6, x, 0.34, 0, "#C79A5C"),
-    ]).concat(box(0.42, 0.03, 0.03, 0.29, 0.2, 0.05, DARK_TIMBER))),
+    merge([0.12, 0.2, 0.28, 0.36, 0.44].flatMap((x, i) => stake(x, 0, 0.4 + (i % 2) * 0.035, i)).concat(
+      [0.14, 0.3].map((y) => box(0.46, 0.026, 0.02, 0.27, y, 0.045, FRAME)),
+    )),
   stone_wall: () =>
     merge([
-      box(0.4, 0.5, 0.17, 0.3, -0.12, 0, STONE),
-      ...[0.2, 0.4].map((x) => box(0.1, 0.08, 0.17, x, 0.38, 0, "#BDB8AD")),
+      box(0.42, 0.44 + SINK, 0.17, 0.29, -SINK, 0, STONE),
+      box(0.42, 0.05 + SINK, 0.21, 0.29, -SINK, 0, DARK_STONE),
+      box(0.42, 0.024, 0.2, 0.29, 0.4, 0, PALE_STONE),
+      ...[0.21, 0.33, 0.45].flatMap((x) => [-0.075, 0.075].map((z) => box(0.066, 0.075, 0.032, x, 0.44, z, PALE_STONE))),
     ]),
 };
 
-export const buildingGeometry = (type: string): THREE.BufferGeometry => merge(BUILDING_MODELS[type]());
+/** Where smoke rises from each model: x, y, z. */
+export const SMOKE: Record<string, [number, number, number]> = {
+  temporary_shelter: [0.32, 0.1, 0.24],
+  family_home: [0.17, 0.74, -0.14],
+  communal_hall: [0.2, 0.64, -0.08],
+  basic_workshop: [-0.32, 0.58, -0.18],
+  guild_hall: [-0.28, 0.82, -0.2],
+  smeltery: [-0.15, 0.74, -0.06],
+  smithy: [-0.36, 0.7, -0.2],
+  barracks: [0.25, 0.62, -0.34],
+};
 
-/** Foundation, scaffold poles and a timber pile, shown while residents work. */
-export const siteGeometry = (): THREE.BufferGeometry =>
+export const buildingGeometry = (type: string): Part => merge(BUILDING_MODELS[type]());
+
+/** Scaffolding, ladder and building supplies around a half-raised building. */
+export const siteGeometry = (): Part =>
   merge([
-    box(0.84, 0.13, 0.66, 0, -0.1, 0, "#8E8474"),
-    ...[-0.4, 0.4].flatMap((x) => [-0.31, 0.31].map((z) => box(0.028, 0.5, 0.028, x, 0, z, "#C79A5C"))),
-    ...[-0.31, 0.31].flatMap((z) => [0.2, 0.42].map((y) => box(0.84, 0.022, 0.022, 0, y, z, "#B88A4C"))),
-    box(0.3, 0.045, 0.045, 0.24, 0.03, 0.42, "#B08850"),
-    box(0.3, 0.045, 0.045, 0.24, 0.03, 0.47, "#9C7440"),
-    box(0.3, 0.045, 0.045, 0.24, 0.075, 0.445, "#C79A5C"),
+    footed(0.86, 0.02, 0.8, 0, 0, ["#8E7A5E", "plaster"]),
+    ...[-0.43, 0, 0.43].flatMap((x) => [-0.38, 0.38].map((z) => box(0.018, 0.62, 0.018, x, 0, z, LIGHT_TIMBER))),
+    ...[-0.38, 0.38].flatMap((z) => [0.22, 0.44].flatMap((y) => [box(0.88, 0.012, 0.012, 0, y, z, TIMBER), box(0.86, 0.01, 0.07, 0, y + 0.012, z * 0.93, LIGHT_TIMBER)])),
+    ...[-0.38, 0.38].map((z) => beam([-0.43, 0, z], [0, 0.6, z], 0.012, TIMBER)),
+    ...[-0.024, 0.024].map((dx) => beam([0.3 + dx, 0, 0.47], [0.3 + dx, 0.5, 0.39], 0.01, TIMBER)),
+    ...[0.1, 0.2, 0.3, 0.4].map((f) => box(0.05, 0.008, 0.008, 0.3, f, 0.47 - f * 0.16, TIMBER)),
+    ...logs(-0.22, 0.45, 0.26),
+    ...[0, 1, 2, 3, 4].map((i) => box(0.05, 0.03, 0.035, 0.02 + (i % 3) * 0.055, i > 2 ? 0.03 : 0, 0.45, PALE_STONE)),
   ]);
+
+/** Rows of a crop, about a tile wide and 1 unit tall so growth can stretch it. */
+export function cropGeometry(kind: "grain" | "sprout"): Part {
+  const parts: Part[] = [];
+  for (let row = 0; row < 7; row += 1) {
+    for (let i = 0; i < 9; i += 1) {
+      const n = (row * 7 + i * 13) % 5;
+      const x = -0.37 + i * 0.092 + (n - 2) * 0.006;
+      const z = -0.38 + row * 0.127;
+      const h = 0.85 + n * 0.06;
+      if (kind === "grain") {
+        parts.push(paint(new THREE.ConeGeometry(0.026, h, 4, 1, true).rotateX(Math.PI).rotateY(n).translate(x, h / 2, z), ["#FFFFFF", "leaf"]));
+      } else {
+        parts.push(paint(new THREE.IcosahedronGeometry(0.03, 0).scale(1, 14, 1).translate(x, 0.4, z), ["#FFFFFF", "leaf"]));
+      }
+    }
+  }
+  return merge(parts);
+}
+
+/** Cottages that fill out a settlement around its real buildings. */
+export const COTTAGES: Array<() => Part> = [
+  () => merge([
+    ...house({ w: 0.25, d: 0.19, h: 0.16, roofH: 0.17, roof: ["#FFFFFF", "thatch"], door: 0, windows: [-0.075], over: 0.035 }),
+    ...chimney(0.08, -0.05, 0.34, 0.04),
+  ].map(tintRoof)),
+  () => merge([
+    ...house({ w: 0.23, d: 0.19, h: 0.31, roofH: 0.19, roof: ["#FFFFFF", "tiles"], jetty: true, door: 0, windows: [-0.065, 0.065], over: 0.03, wall: CREAM, shutters: "#8A4B3A" }),
+    ...chimney(-0.07, -0.06, 0.5, 0.045),
+  ].map(tintRoof)),
+  () => merge([
+    ...house({ w: 0.2, d: 0.2, h: 0.18, roofH: 0.18, roof: ["#FFFFFF", "tiles"], door: 0.04, windows: [], over: 0.03, wall: OCHRE }),
+    ...put(house({ w: 0.16, d: 0.13, h: 0.13, roofH: 0.1, roof: ["#FFFFFF", "tiles"], door: null, windows: [0.02], over: 0.025, wall: OCHRE }), -0.15, 0, -0.02),
+    ...chimney(0.06, -0.07, 0.38, 0.045),
+  ].map(tintRoof)),
+];
+/** Only the white parts (roofs) take the colour each cottage is given. */
+function tintRoof(p: Part): Part {
+  const c = p.getAttribute("color");
+  if (c.getX(0) < 0.999 || c.getY(0) < 0.999 || c.getZ(0) < 0.999) untinted([p]);
+  return p;
+}
+
+export const tentGeometry = (): Part =>
+  merge([
+    ...pitched(0.27, 0.23, 0.26, 0, ["#FFFFFF", "cloth"], 0.012),
+    ...untinted([-0.135, 0.135].flatMap((x) => [beam([x, -0.05, -0.13], [x, 0.28, 0.025], 0.011, FRAME), beam([x, -0.05, 0.13], [x, 0.28, -0.025], 0.011, FRAME)])),
+    ...untinted([box(0.24, 0.02, 0.07, 0, 0, 0, cloth("#8E4B3B"))]),
+  ].map(tintRoof));
+
+const TINT_TILES: Skin = ["#FFFFFF", "tiles"];
+
+/** The building at the heart of a settlement, grander with each tier. White roofs take the tier colour. */
+export function landmarkGeometry(tier: string): Part {
+  const parts: Part[] = [];
+  if (tier === "encampment") {
+    parts.push(
+      lathe([[0.27, 0], [0.24, 0.1], [0.05, 0.36], [0.03, 0.38]], 9, 0, 0, 0, ["#FFFFFF", "cloth"]),
+      box(0.09, 0.16, 0.05, 0, 0, 0.235, "#3A2A1E"),
+      ...[0, 1, 2, 3].map((i) => beam([Math.cos(i * 1.6) * 0.08, 0.3, Math.sin(i * 1.6) * 0.08], [-Math.cos(i * 1.6) * 0.05, 0.46, -Math.sin(i * 1.6) * 0.05], 0.012, FRAME)),
+      ...Array.from({ length: 7 }, (_, i) => ball(0.02, Math.cos(i * 0.9) * 0.07 + 0.05, 0.004, 0.4 + Math.sin(i * 0.9) * 0.07, DARK_STONE, 0.8, 0)),
+      cone(0.034, 0.1, 6, 0.05, 0.01, 0.4, EMBER), ...logs(-0.12, 0.42, 0.13)
+    );
+  } else if (tier === "ruins") {
+    const old: Skin = ["#8F8C84", "stone"];
+    parts.push(
+      footed(0.7, 0.02, 0.6, 0, 0, DARK_STONE),
+      footed(0.09, 0.42, 0.34, -0.3, -0.05, old), footed(0.08, 0.24, 0.12, -0.3, 0.2, old), footed(0.34, 0.2, 0.08, -0.05, -0.26, old), footed(0.12, 0.34, 0.08, 0.2, -0.26, old),
+      ...put([paint(archShape(0.3, 0.4, 0.09, 0.22, 0.07), old)], 0.26, 0, 0.08, 1.4),
+      ...[[-0.08, 0.1, 0.26], [0.06, 0.14, 0.1]].map(([x, z, h]) => tube(0.035, 0.04, h, 8, x, 0, z, PALE_STONE)),
+      paint(new THREE.CylinderGeometry(0.035, 0.035, 0.22, 8).rotateZ(1.5).rotateY(0.6).translate(0.02, 0.05, 0.27), PALE_STONE),
+      ...[[0.12, 0], [-0.17, 0.25], [0.32, -0.15]].map(([x, z]) => ball(0.05, x, 0.02, z, old, 0.7, 0)), bush(-0.2, -0.12, 0.07), bush(0.14, 0.24, 0.05)
+    );
+  } else if (tier === "city") {
+    // Castle: a great keep, four towers, curtain walls and a gatehouse.
+    const r = 0.52;
+    for (const [i, [x, z]] of ([[r, r], [-r, r], [-r, -r], [r, -r]] as const).entries()) {
+      parts.push(...roundTower(0.13, 0.62, x, z, PALE_STONE, TINT_TILES, 0.36));
+      parts.push(...put([
+        box(r * 2, 0.36 + SINK, 0.1, 0, -SINK, 0, PALE_STONE),
+        ...Array.from({ length: 7 }, (_, k) => box(0.06, 0.06, 0.1, -0.33 + k * 0.11, 0.36, 0, PALE_STONE)),
+      ], i % 2 ? (i === 1 ? -r : r) : 0, 0, i % 2 ? 0 : i === 0 ? r : -r, i % 2 ? Math.PI / 2 : 0));
+    }
+    parts.push(
+      box(0.34, 0.5, 0.16, 0, 0, r + 0.02, PALE_STONE), box(0.17, 0.25, 0.17, 0, 0, r + 0.025, FRAME), box(0.13, 0.22, 0.176, 0, 0, r + 0.025, DARK_PLANKS),
+      ...[-0.12, 0, 0.12].map((x) => box(0.06, 0.06, 0.16, x, 0.5, r + 0.02, PALE_STONE)),
+      ...banner(-0.125, 0.24, r + 0.1, "#3E7CB1"), ...banner(0.125, 0.24, r + 0.1, "#3E7CB1"),
+      footed(0.54, 0.86, 0.46, 0, -0.08, PALE_STONE), box(0.58, 0.03, 0.5, 0, 0.84, -0.08, DARK_STONE),
+      ...put(pitched(0.6, 0.34, 0.54, 0.86, TINT_TILES), 0, 0, -0.08), ...put([gableWall(0.52, 0.3, 0.46, 0.86, PALE_STONE)], 0, 0, -0.08),
+      ...[-0.15, 0, 0.15].flatMap((x) => [0.42, 0.63].flatMap((y) => windowAt(x, y, 0.155, 0.045, 0.1, null))),
+      ...roundTower(0.1, 1.1, 0.27, 0.13, PALE_STONE, TINT_TILES, 0.4), ...roundTower(0.1, 1.1, -0.27, 0.13, PALE_STONE, TINT_TILES, 0.4),
+      ...roundTower(0.13, 1.42, 0, -0.3, PALE_STONE, TINT_TILES, 0.52), ...flag(0, 1.95, -0.3, "#3E7CB1", 0.2)
+    );
+  } else if (tier === "town") {
+    // Market hall with a tall clock tower.
+    parts.push(
+      footed(1.02, 0.03, 0.78, 0, 0, DARK_STONE),
+      ...put(house({ w: 0.78, d: 0.4, h: 0.44, roofH: 0.34, roof: TINT_TILES, jetty: true, wall: CREAM, door: null, windows: [-0.3, -0.17, 0.17, 0.3], shutters: "#3F6A8A" }), 0, 0.02, -0.08),
+      ...[-0.3, -0.18, 0.18, 0.3].flatMap((x) => [box(0.09, 0.14, 0.014, x, 0.02, 0.122, FRAME), box(0.07, 0.12, 0.018, x, 0.02, 0.122, GLASS)]),
+      footed(0.24, 0.98, 0.24, 0, 0.14, PALE_STONE), ...doorAt(0, 0.265, 0.11, 0.2),
+      ...[0.3, 0.7].map((y) => box(0.265, 0.02, 0.265, 0, y, 0.14, DARK_STONE)),
+      ...[0, 1, 2, 3].flatMap((i) => put([
+        paint(new THREE.CylinderGeometry(0.08, 0.08, 0.012, 16).rotateX(Math.PI / 2).translate(0, 0.83, 0.124), "#F6EFD9"),
+        paint(new THREE.TorusGeometry(0.08, 0.008, 5, 16).translate(0, 0.83, 0.13), GOLD),
+        box(0.008, 0.055, 0.004, 0, 0.83, 0.133, IRON), box(0.04, 0.008, 0.004, 0.018, 0.826, 0.133, IRON),
+      ], 0, 0, 0.14, (i * Math.PI) / 2)),
+      box(0.29, 0.026, 0.29, 0, 0.97, 0.14, FRAME),
+      ...put(spire(0.205, 0.44, 4, 0, 0, 0, TINT_TILES), 0, 1.0, 0.14, Math.PI / 4),
+      ...chimney(0.3, -0.2, 0.86), ...lantern(-0.42, 0.33), ...lantern(0.4, 0.33)
+    );
+  } else {
+    // Hamlets gather around a longhouse, villages around a chapel with a belfry.
+    const village = tier === "village";
+    parts.push(...house({
+      w: village ? 0.5 : 0.44, d: village ? 0.32 : 0.28, h: village ? 0.3 : 0.23, roofH: village ? 0.3 : 0.24,
+      roof: village ? TINT_TILES : ["#FFFFFF", "thatch"], wall: village ? CREAM : OCHRE, door: village ? 0.06 : 0, windows: [-0.14, 0.17], shutters: "#6A4B7A",
+    }));
+    if (village) {
+      parts.push(
+        footed(0.17, 0.58, 0.17, -0.29, 0, PALE_STONE), ...windowAt(-0.29, 0.34, 0.09, 0.045, 0.1, null),
+        ...[-0.065, 0.065].flatMap((x) => [-0.065, 0.065].map((z) => box(0.026, 0.1, 0.026, -0.29 + x, 0.58, z, FRAME))),
+        lathe([[0.036, 0], [0.026, 0.026], [0.016, 0.05], [0, 0.054]], 8, -0.29, 0.6, 0, GOLD), box(0.19, 0.016, 0.19, -0.29, 0.68, 0, FRAME),
+        ...put(spire(0.135, 0.3, 4, 0, 0, 0, TINT_TILES), -0.29, 0.696, 0, Math.PI / 4)
+      );
+    }
+    parts.push(...chimney(0.15, -0.08, village ? 0.64 : 0.5, 0.055), ...lantern(village ? 0.22 : -0.2, 0.26));
+  }
+  return merge(parts.map(tintRoof));
+}

@@ -1,7 +1,7 @@
 import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
 import type { OverlayInput } from "../map3d/overlay";
 import { WorldScene, type BuildTool, type MarkerInput, type PickResult } from "../map3d/WorldScene";
-import type { ArmyView, BuildingData, TileData, TowerShot } from "../types/simulation";
+import type { ArmyView, BuildingData, RoadSegmentData, TileData, TowerShot } from "../types/simulation";
 
 export interface WorldMap3DHandle {
   zoomBy: (factor: number) => void;
@@ -18,6 +18,7 @@ interface WorldMap3DProps extends Omit<OverlayInput, "width" | "height">, Omit<M
   height: number;
   viewport: { width: number; height: number };
   buildings: BuildingData[];
+  roads: RoadSegmentData[];
   densityMap: Map<number, number>;
   threatGrid: number[] | null;
   selectedTile: TileData | null;
@@ -128,16 +129,15 @@ const WorldMap3D = forwardRef<WorldMap3DHandle, WorldMap3DProps>(function WorldM
   useEffect(() => {
     if (!scene || latest.current.tiles.length === 0) return;
     scene.setOverlay({
-      width, height, layer, tiles: latest.current.tiles, settlements, farms, roads, tradeRoutes, territoryCells, conflicts,
+      width, height, layer, tiles: latest.current.tiles, settlements, farms, tradeRoutes, territoryCells, conflicts,
       ...zones, showInfra, showGrid, showNodes,
     });
-  }, [scene, worldId, width, height, layer, overlayTiles, settlements, farms, roads, tradeRoutes, territoryCells, conflicts, zones, showInfra, showGrid, showNodes]);
+  }, [scene, worldId, width, height, layer, overlayTiles, settlements, farms, tradeRoutes, territoryCells, conflicts, zones, showInfra, showGrid, showNodes]);
 
   const hasTiles = tiles.length > 0;
   useEffect(() => {
     if (!scene || !hasTiles) return;
-    const clear = [...farms, ...roads.flatMap((r) => (r.status === "abandoned" ? [] : (r.tiles ?? []).map(([x, y]) => ({ x, y }))))];
-    scene.setStructures(settlements, buildings, clear, selectedSettlementId, layer, showInfra);
+    scene.setStructures(settlements, buildings, farms, roads, selectedSettlementId, layer, showInfra);
   }, [scene, hasTiles, worldId, settlements, buildings, farms, roads, selectedSettlementId, layer, showInfra]);
 
   useEffect(() => {

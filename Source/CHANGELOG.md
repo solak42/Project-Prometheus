@@ -13,6 +13,11 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 - **Chronicle filters & telemetry deck**: The System Chronicle filter controls were clipped out of view and the telemetry cards were cut off; both are fully visible again, including in the light theme.
 
 ### Added & Improved
+- **Fantasy 3D Map (`src/map3d/`)**:
+  - **Buildings**: every building type is a detailed model with timber frames, masonry, tiled or thatched roofs, lit windows and chimney smoke. Settlements grow from tents to a longhouse, a chapel, a clock-tower town hall and a castle. Construction rises behind scaffolding; damaged buildings and walls crumble.
+  - **Roads**: dirt tracks with wheel ruts and cobbled stone roads, with lanes from each door to the town square. The drawn ground is levelled under towns, buildings and roads; the simulation's elevation is unchanged.
+  - **People**: souls are jointed figures with the looks of their species and age. They walk, work with the right tool, read, rest, talk and fight. Spearmen, archers, swordsmen, raiders and adventuring parties have their own gear.
+  - **Land**: firs and broadleaved trees, rocks, grass, flowers, crops that show their growth, smoother shorelines, sharper shadows, and models for wildlife, monsters and caravans.
 - **Walls, Towers & Armies (`military.py`, `CityCommandPanel.tsx`, `src/city/`, `src/map3d/`)**:
   - The Build deck now has three pages: Town (`1`), Defence (`2`) and Army (`3`).
   - **Defence**: draw wooden or stone walls from click to click (`Shift` continues around corners), set gates into walls or across roads, and add watchtowers and barracks. Towers shoot at raiders, besiegers and monsters within four tiles.

@@ -1,0 +1,36 @@
+import { describe, expect, it } from "vitest";
+import { ACT, SPECIES, citizenLook, soldierLook } from "./people";
+
+const look = (id: string, species = "human", stage = "adulthood", action = "idle", afloat = false) => citizenLook(id, species, stage, action, "#38BDF8", afloat);
+
+describe("people of the 3D map", () => {
+  it("gives the same person the same looks every time", () => {
+    expect(look("c-1")).toEqual(look("c-1"));
+    expect(new Set(Array.from({ length: 30 }, (_, i) => look(`c-${i}`).hair.getHexString())).size).toBeGreaterThan(3);
+  });
+
+  it("knows every species, and sizes people by age and kind", () => {
+    for (const s of SPECIES) expect(look("c-1", s).body.startsWith(`${s}:`)).toBe(true);
+    expect(look("c-1", "unheard-of").body.startsWith("human:")).toBe(true);
+    const sizes = ["infancy", "childhood", "adolescence", "adulthood"].map((stage) => look("c-1", "human", stage).tall);
+    expect([...sizes].sort((a, b) => a - b)).toEqual(sizes);
+    expect(look("c-1", "dwarf").tall).toBeLessThan(look("c-1", "elf").tall);
+    expect(look("c-1", "mermaid", "adulthood", "idle", true).body).toBe("mermaid:swimmer");
+    expect(look("c-1", "mermaid").body).not.toBe("mermaid:swimmer");
+  });
+
+  it("puts the right tool in their hands, but no axes for children", () => {
+    expect(look("c-1", "human", "adulthood", "gather_timber")).toMatchObject({ act: "work", tools: ["axe"] });
+    expect(look("c-1", "human", "adulthood", "learn").tools).toEqual(["book"]);
+    expect(look("c-1", "human", "childhood", "gather_timber").tools).toEqual([]);
+    expect(look("c-1", "human", "elderhood").tools).toEqual(["stick"]);
+    expect(Object.keys(ACT)).toContain(look("c-1", "human", "adulthood", "something new").act);
+  });
+
+  it("arms each kind of soldier, and raiders by default", () => {
+    expect(soldierLook("a|0", "archer", "#fff", false).tools).toEqual(["bow"]);
+    expect(soldierLook("a|0", "spearman", "#fff", true).act).toBe("fight");
+    expect(soldierLook("a|0", "raider", "#fff", false).body).toBe("human:raider");
+    expect(soldierLook("a|0", "trebuchet", "#fff", false).body).toBe("human:raider");
+  });
+});

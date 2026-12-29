@@ -32,10 +32,11 @@ export function peakHeight(worldSize: number): number {
 /** Elevation (0..1) → height above sea level. Lowlands stay gentle; mountains rise steeply. */
 export function elevationToHeight(elevation: number, peak: number): number {
   if (elevation < SEA_LEVEL) {
-    return -0.12 - ((SEA_LEVEL - elevation) / SEA_LEVEL) * peak * 0.22;
+    // A gentle beach instead of a step, so shorelines run smoothly.
+    return -0.008 - Math.min(0.112, (SEA_LEVEL - elevation) * 5) - ((SEA_LEVEL - elevation) / SEA_LEVEL) * peak * 0.22;
   }
   const t = Math.min(1, (elevation - SEA_LEVEL) / (1 - SEA_LEVEL));
-  return 0.06 + peak * (0.2 * t + 0.8 * t * t * t);
+  return 0.008 + Math.min(0.052, (elevation - SEA_LEVEL) * 4) + peak * (0.2 * t + 0.8 * t * t * t);
 }
 
 export interface HeightField {
@@ -87,6 +88,63 @@ export function buildHeightField(tiles: TileData[], width: number, height: numbe
     }
   }
   return { width, height, sub, cols, rows, peak, data };
+}
+
+/** A place where people have worked the land flat: centre in tile coordinates, level radius and the slope around it. */
+export interface Terrace {
+  tx: number;
+  ty: number;
+  /** Everything inside is levelled to one height. */
+  flat: number;
+  /** Distance over which it eases back into the hillside. */
+  ease: number;
+  /** Wider radius in which bumps and crags are smoothed away. */
+  smooth: number;
+}
+
+/**
+ * Settles towns, buildings and roads into the landscape. Reads the natural heights in `base` and writes `hf.data`.
+ * Water stays water, land stays land, and the rim of the map keeps its shape.
+ */
+export function levelGround(hf: HeightField, base: Float32Array, terraces: Terrace[]): void {
+  const { cols, rows, sub, data } = hf;
+  data.set(base);
+  if (terraces.length === 0) return;
+  const around = (t: Terrace, reach: number, visit: (i: number, d: number) => void) => {
+    const r1 = Math.min(rows - 2, Math.ceil((t.ty + reach) * sub));
+    const c1 = Math.min(cols - 2, Math.ceil((t.tx + reach) * sub));
+    for (let r = Math.max(1, Math.floor((t.ty - reach) * sub)); r <= r1; r += 1) {
+      for (let c = Math.max(1, Math.floor((t.tx - reach) * sub)); c <= c1; c += 1) {
+        const d = Math.hypot(c / sub - t.tx, r / sub - t.ty);
+        if (d < reach) visit(r * cols + c, d);
+      }
+    }
+  };
+  const fade = (d: number, inner: number, width: number) => {
+    const t = Math.max(0, Math.min(1, 1 - (d - inner) / width));
+    return t * t * (3 - 2 * t);
+  };
+
+  const mask = new Float32Array(data.length);
+  for (const t of terraces) around(t, t.smooth * 1.6, (i, d) => (mask[i] = Math.max(mask[i], fade(d, t.smooth * 0.8, t.smooth * 0.8))));
+  let from = base;
+  for (let pass = 0; pass < sub * 3; pass += 1) {
+    const to = new Float32Array(from);
+    for (let i = cols; i < to.length - cols; i += 1) {
+      if (mask[i] > 0) to[i] = (from[i] * 2 + from[i - 1] + from[i + 1] + from[i - cols] + from[i + cols]) / 6;
+    }
+    from = to;
+  }
+  const dry = (i: number, h: number) => (base[i] > 0 ? Math.max(0.012, h) : base[i]);
+  for (let i = 0; i < data.length; i += 1) if (mask[i] > 0) data[i] = dry(i, base[i] + (from[i] - base[i]) * mask[i]);
+
+  // Later terraces win where they overlap, each cut into the ground as the smoothing left it.
+  const smoothed = { ...hf, data: new Float32Array(data) };
+  for (const t of terraces) {
+    if (t.flat <= 0) continue;
+    const level = sampleHeight(smoothed, t.tx, t.ty);
+    around(t, t.flat + t.ease, (i, d) => (data[i] = dry(i, data[i] + (level - data[i]) * fade(d, t.flat, t.ease))));
+  }
 }
 
 /** Terrain height at fractional tile coordinates (tile (x, y) spans x..x+1, y..y+1). */
@@ -201,7 +259,55 @@ export function scatterTrees(
   return out;
 }
 
+/** Rocks on high and dry ground, grass tufts and flowers on open land. */
+export function scatterDecor(
+  tiles: TileData[],
+  width: number,
+  blocked: ReadonlySet<number>,
+  limit: number
+): { rocks: ScatterItem[]; tufts: ScatterItem[]; flowers: ScatterItem[] } {
+  const out = { rocks: [] as ScatterItem[], tufts: [] as ScatterItem[], flowers: [] as ScatterItem[] };
+  const thin = Math.min(1, limit / Math.max(1, tiles.length * 1.5));
+  const put = (list: ScatterItem[], t: TileData, chance: number, most: number, salt: number) => {
+    for (let i = 0; i < most; i += 1) {
+      if (hash01(t.x, t.y, salt + i) >= chance * thin) continue;
+      list.push({
+        tx: t.x + 0.06 + hash01(t.x, t.y, salt + 20 + i) * 0.88,
+        ty: t.y + 0.06 + hash01(t.x, t.y, salt + 40 + i) * 0.88,
+        scale: 0.6 + hash01(t.x, t.y, salt + 60 + i) * 0.9,
+        rot: hash01(t.x, t.y, salt + 80 + i) * Math.PI * 2,
+        shade: 0.8 + hash01(t.x, t.y, salt + 100 + i) * 0.4,
+      });
+    }
+  };
+  for (const t of tiles) {
+    if (t.biome === "water") continue;
+    const taken = blocked.has(t.y * width + t.x);
+    if (!taken) put(out.rocks, t, t.biome === "mountain" ? 0.5 : t.biome === "desert" ? 0.12 : 0.04, 2, 200);
+    if (t.biome === "plains" || t.biome === "forest") {
+      put(out.tufts, t, taken ? 0.25 : 0.55, 4, 400);
+      if (!taken) put(out.flowers, t, 0.12, 2, 600);
+    }
+  }
+  return out;
+}
+
+/** Height of the drawn mesh itself, triangle by triangle, for things that must sit exactly on it. */
+export function meshHeight(hf: HeightField, tx: number, ty: number): number {
+  const fx = Math.max(0, Math.min(hf.cols - 1.001, tx * hf.sub));
+  const fy = Math.max(0, Math.min(hf.rows - 1.001, ty * hf.sub));
+  const c = Math.floor(fx);
+  const r = Math.floor(fy);
+  const u = fx - c;
+  const v = fy - r;
+  const i = r * hf.cols + c;
+  const [a, right, below, far] = [hf.data[i], hf.data[i + 1], hf.data[i + hf.cols], hf.data[i + hf.cols + 1]];
+  return u + v <= 1 ? a + (right - a) * u + (below - a) * v : far + (below - far) * (1 - u) + (right - far) * (1 - v);
+}
+
 const TIER_HOUSES = { encampment: 4, hamlet: 7, village: 12, town: 20, city: 34 } as const;
+/** Distance from the centre to the innermost homes, leaving room for the hall or castle and its square. */
+const TIER_SQUARE = { encampment: 0.6, hamlet: 0.68, village: 0.8, town: 1.08, city: 1.2 } as const;
 
 /** Ring layout of dwellings around a settlement centre: denser and wider with each tier. */
 export function settlementHouses(
@@ -215,8 +321,8 @@ export function settlementHouses(
   const out: ScatterItem[] = [];
   let ring = 0;
   while (out.length < total) {
-    const radius = 0.48 + ring * 0.36;
-    const slots = Math.floor((Math.PI * 2 * radius) / 0.42);
+    const radius = (TIER_SQUARE[tier] ?? 0.6) + ring * 0.46;
+    const slots = Math.floor((Math.PI * 2 * radius) / 0.5);
     const offset = hash01(seed, ring, 1) * Math.PI * 2;
     for (let i = 0; i < slots && out.length < total; i += 1) {
       const a = offset + ((i + (hash01(seed, i, ring) - 0.5) * 0.35) / slots) * Math.PI * 2;
@@ -224,7 +330,7 @@ export function settlementHouses(
         tx: x + 0.5 + Math.cos(a) * radius,
         ty: y + 0.5 + Math.sin(a) * radius,
         scale: 0.85 + hash01(seed, i, ring + 50) * 0.35,
-        rot: -a + Math.PI / 2,
+        rot: -a - Math.PI / 2,
         shade: 0.85 + hash01(seed, i, ring + 90) * 0.3,
       });
     }
