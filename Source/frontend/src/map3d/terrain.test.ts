@@ -4,6 +4,7 @@ import {
   SEA_LEVEL,
   buildHeightField,
   elevationToHeight,
+  MAX_BANK,
   levelGround,
   meshHeight,
   pickTile,
@@ -98,12 +99,42 @@ describe("3D terrain", () => {
   it("levels the land under a building, keeps the coast, and restores the hill when it is cleared", () => {
     const hf = buildHeightField(world(24, (x, y) => (x < 4 ? 0.2 : 0.6 + ((x * 5 + y * 3) % 7) * 0.05)), 24, 24);
     const wild = new Float32Array(hf.data);
-    levelGround(hf, wild, [{ tx: 12.5, ty: 12.5, flat: 0.5, ease: 0.5, smooth: 1.3 }, { tx: 4.5, ty: 12.5, flat: 0.5, ease: 0.5, smooth: 1.3 }]);
-    const pad = [[12.1, 12.1], [12.9, 12.5], [12.5, 12.9]].map(([x, y]) => sampleHeight(hf, x, y));
+    levelGround(hf, wild, [{ tx: 12.5, ty: 12.5, flat: 0.4, smooth: 1.3 }, { tx: 4.5, ty: 12.5, flat: 0.4, smooth: 1.3 }]);
+    const pad = [[12.25, 12.25], [12.75, 12.5], [12.5, 12.75]].map(([x, y]) => sampleHeight(hf, x, y));
     expect(Math.max(...pad) - Math.min(...pad)).toBeLessThan(0.02);
     expect(hf.data.every((h, i) => h > 0 === wild[i] > 0)).toBe(true);
     expect(sampleHeight(hf, 20.5, 20.5)).toBe(sampleHeight({ ...hf, data: wild }, 20.5, 20.5));
     levelGround(hf, wild, []);
     expect(hf.data).toEqual(wild);
+  });
+
+  it("keeps every site level and every bank gentle on a mountainside, in any order", () => {
+    const hf = buildHeightField(world(32, (x) => 0.36 + Math.min(0.64, Math.max(0, x - 12) * 0.09)), 32, 32);
+    const wild = new Float32Array(hf.data);
+    const sites = [[14, 15], [15, 15], [16, 15], [17, 15], [15, 16], [16, 17], [18, 14]].map(([x, y]) => ({ tx: x + 0.5, ty: y + 0.5, flat: 0.4, smooth: 1.3 }));
+    levelGround(hf, wild, sites);
+    for (const t of sites) {
+      const h = [-0.25, 0, 0.25].flatMap((dx) => [-0.25, 0, 0.25].map((dy) => sampleHeight(hf, t.tx + dx, t.ty + dy)));
+      expect(Math.max(...h) - Math.min(...h)).toBeLessThan(0.01);
+    }
+    // Seen from any site, the land climbs or drops no faster than the bank; the bare mountain did.
+    const excess = (heights: Float32Array) => {
+      let worst = -Infinity;
+      for (const t of sites) {
+        const level = sampleHeight({ ...hf, data: heights }, t.tx, t.ty);
+        for (let r = 1; r < hf.rows - 1; r += 1) {
+          for (let c = 1; c < hf.cols - 1; c += 1) {
+            const d = Math.hypot(Math.max(0, Math.abs(c / hf.sub - t.tx) - 0.4), Math.max(0, Math.abs(r / hf.sub - t.ty) - 0.4));
+            if (d < 4) worst = Math.max(worst, Math.abs(heights[r * hf.cols + c] - level) - MAX_BANK * d);
+          }
+        }
+      }
+      return worst;
+    };
+    expect(excess(wild)).toBeGreaterThan(0.3);
+    expect(excess(hf.data)).toBeLessThan(0.001);
+    const first = new Float32Array(hf.data);
+    levelGround(hf, wild, [...sites].reverse());
+    expect(Math.max(...hf.data.map((h, i) => Math.abs(h - first[i])))).toBeLessThan(0.001);
   });
 });

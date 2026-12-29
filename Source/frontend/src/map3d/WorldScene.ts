@@ -844,15 +844,15 @@ export class WorldScene {
     const terraces: Terrace[] = [];
     for (const r of roads) {
       if (r.status === "abandoned") continue;
-      for (const [x, y] of r.tiles ?? []) terraces.push({ tx: x + 0.5, ty: y + 0.5, flat: 0, ease: 0, smooth: 1 });
+      for (const [x, y] of r.tiles ?? []) terraces.push({ tx: x + 0.5, ty: y + 0.5, flat: 0, smooth: 1 });
     }
     for (const s of settlements) {
       const heart = HEART[s.tier] ?? 0.4;
-      terraces.push({ tx: s.x + 0.5, ty: s.y + 0.5, flat: heart + 0.5, ease: 1.1, smooth: heart * 2 + 1.6 });
+      terraces.push({ tx: s.x + 0.5, ty: s.y + 0.5, flat: heart, smooth: heart * 2 + 1.6 });
     }
     for (const b of buildings) {
       if (b.status === "abandoned" || (b.building_type in WALL_ARMS)) continue;
-      terraces.push({ tx: b.x + 0.5, ty: b.y + 0.5, flat: 0.5, ease: 0.5, smooth: 1.3 });
+      terraces.push({ tx: b.x + 0.5, ty: b.y + 0.5, flat: 0.4, smooth: 1.3 });
     }
     const key = JSON.stringify(terraces);
     if (key === this.terraceKey || (terraces.length === 0 && this.terraceKey === "")) return;

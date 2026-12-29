@@ -90,43 +90,43 @@ export function buildHeightField(tiles: TileData[], width: number, height: numbe
   return { width, height, sub, cols, rows, peak, data };
 }
 
-/** A place where people have worked the land flat: centre in tile coordinates, level radius and the slope around it. */
+/** A place where people have worked the land flat: centre in tile coordinates, level ground and smoothing around it. */
 export interface Terrace {
   tx: number;
   ty: number;
-  /** Everything inside is levelled to one height. */
+  /** Half the width of the level square; 0 only smooths. */
   flat: number;
-  /** Distance over which it eases back into the hillside. */
-  ease: number;
   /** Wider radius in which bumps and crags are smoothed away. */
   smooth: number;
 }
 
+/** Steepest bank between level sites, and between a site and the hillside: about 40 degrees. */
+export const MAX_BANK = 0.85;
+
 /**
  * Settles towns, buildings and roads into the landscape. Reads the natural heights in `base` and writes `hf.data`.
+ * All sites are weighed together, so none cuts into its neighbour and mountains are dug back to a walkable bank.
  * Water stays water, land stays land, and the rim of the map keeps its shape.
  */
 export function levelGround(hf: HeightField, base: Float32Array, terraces: Terrace[]): void {
   const { cols, rows, sub, data } = hf;
   data.set(base);
   if (terraces.length === 0) return;
-  const around = (t: Terrace, reach: number, visit: (i: number, d: number) => void) => {
+  const around = (t: Terrace, reach: number, visit: (i: number, x: number, y: number) => void) => {
     const r1 = Math.min(rows - 2, Math.ceil((t.ty + reach) * sub));
     const c1 = Math.min(cols - 2, Math.ceil((t.tx + reach) * sub));
     for (let r = Math.max(1, Math.floor((t.ty - reach) * sub)); r <= r1; r += 1) {
-      for (let c = Math.max(1, Math.floor((t.tx - reach) * sub)); c <= c1; c += 1) {
-        const d = Math.hypot(c / sub - t.tx, r / sub - t.ty);
-        if (d < reach) visit(r * cols + c, d);
-      }
+      for (let c = Math.max(1, Math.floor((t.tx - reach) * sub)); c <= c1; c += 1) visit(r * cols + c, c / sub, r / sub);
     }
-  };
-  const fade = (d: number, inner: number, width: number) => {
-    const t = Math.max(0, Math.min(1, 1 - (d - inner) / width));
-    return t * t * (3 - 2 * t);
   };
 
   const mask = new Float32Array(data.length);
-  for (const t of terraces) around(t, t.smooth * 1.6, (i, d) => (mask[i] = Math.max(mask[i], fade(d, t.smooth * 0.8, t.smooth * 0.8))));
+  for (const t of terraces) {
+    around(t, t.smooth * 1.6, (i, x, y) => {
+      const k = Math.max(0, Math.min(1, 2 - Math.hypot(x - t.tx, y - t.ty) / (t.smooth * 0.8)));
+      mask[i] = Math.max(mask[i], k * k * (3 - 2 * k));
+    });
+  }
   let from = base;
   for (let pass = 0; pass < sub * 3; pass += 1) {
     const to = new Float32Array(from);
@@ -138,13 +138,45 @@ export function levelGround(hf: HeightField, base: Float32Array, terraces: Terra
   const dry = (i: number, h: number) => (base[i] > 0 ? Math.max(0.012, h) : base[i]);
   for (let i = 0; i < data.length; i += 1) if (mask[i] > 0) data[i] = dry(i, base[i] + (from[i] - base[i]) * mask[i]);
 
-  // Later terraces win where they overlap, each cut into the ground as the smoothing left it.
-  const smoothed = { ...hf, data: new Float32Array(data) };
-  for (const t of terraces) {
-    if (t.flat <= 0) continue;
-    const level = sampleHeight(smoothed, t.tx, t.ty);
-    around(t, t.flat + t.ease, (i, d) => (data[i] = dry(i, data[i] + (level - data[i]) * fade(d, t.flat, t.ease))));
+  const pads = terraces.filter((t) => t.flat > 0);
+  const levels = siteLevels(pads, pads.map((t) => surfaceHeight(hf, t.tx, t.ty)));
+  // The ground may rise or fall from every site no faster than the bank allows.
+  const low = new Float32Array(data.length).fill(-Infinity);
+  const high = new Float32Array(data.length).fill(Infinity);
+  pads.forEach((t, n) => {
+    around(t, t.flat + hf.peak / MAX_BANK, (i, x, y) => {
+      const bank = MAX_BANK * Math.hypot(Math.max(0, Math.abs(x - t.tx) - t.flat), Math.max(0, Math.abs(y - t.ty) - t.flat));
+      low[i] = Math.max(low[i], levels[n] - bank);
+      high[i] = Math.min(high[i], levels[n] + bank);
+    });
+  });
+  for (let i = 0; i < data.length; i += 1) if (high[i] < Infinity) data[i] = dry(i, Math.max(low[i], Math.min(high[i], data[i])));
+}
+
+/** Moves site heights as little as needed for a bank of at most `MAX_BANK` to fit between every two of them. */
+function siteLevels(pads: Terrace[], wanted: number[]): number[] {
+  const most = Math.max(0, ...wanted);
+  const links: Array<[number, number, number]> = [];
+  for (let a = 0; a < pads.length; a += 1) {
+    for (let b = a + 1; b < pads.length; b += 1) {
+      const both = pads[a].flat + pads[b].flat;
+      const rise = MAX_BANK * Math.hypot(Math.max(0, Math.abs(pads[a].tx - pads[b].tx) - both), Math.max(0, Math.abs(pads[a].ty - pads[b].ty) - both));
+      if (rise < most) links.push([a, b, rise]);
+    }
   }
+  // Lowest and highest fits; anything halfway between two fits also fits.
+  const dug = [...wanted];
+  const raised = [...wanted];
+  for (let changed = true; changed; ) {
+    changed = false;
+    for (const [a, b, rise] of links) {
+      for (const [p, q] of [[a, b], [b, a]]) {
+        if (dug[p] > dug[q] + rise + 1e-6) { dug[p] = dug[q] + rise; changed = true; }
+        if (raised[p] < raised[q] - rise - 1e-6) { raised[p] = raised[q] - rise; changed = true; }
+      }
+    }
+  }
+  return dug.map((h, i) => (h + raised[i]) / 2);
 }
 
 /** Terrain height at fractional tile coordinates (tile (x, y) spans x..x+1, y..y+1). */
