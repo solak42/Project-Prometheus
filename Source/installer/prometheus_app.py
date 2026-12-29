@@ -126,8 +126,10 @@ def _import_database_safely(source_db: Path, target_data_dir: Path) -> int:
     if not ok:
         print(f"[ERROR] Source database verification failed: {msg}")
         return 1
-    if schema_ver > 11:
-        print(f"[ERROR] Source database schema v{schema_ver} is newer than supported Schema v11.")
+    from app.storage.database import SCHEMA_VERSION
+
+    if schema_ver > SCHEMA_VERSION:
+        print(f"[ERROR] Source database schema v{schema_ver} is newer than supported Schema v{SCHEMA_VERSION}.")
         return 1
 
     target_data_dir.mkdir(parents=True, exist_ok=True)

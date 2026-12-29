@@ -86,7 +86,7 @@ export function BottomStatusBar({
             >
               <Database size={11} />
               <span>
-                SQLite v10 · {autosave.dirty ? "UNSAVED" : `SAVED T${autosave.last_saved_tick}`}
+                SQLite v12 · {autosave.dirty ? "UNSAVED" : `SAVED T${autosave.last_saved_tick}`}
               </span>
             </span>
           </>

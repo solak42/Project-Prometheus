@@ -1,5 +1,6 @@
 """Integration tests for FastAPI REST endpoints and WebSocket clock stream."""
 
+import asyncio
 from pathlib import Path
 
 from fastapi.testclient import TestClient
@@ -88,3 +89,49 @@ def test_websocket_receives_clock_step_updates(tmp_path: Path) -> None:
             update = ws.receive_json()
             assert update["type"] == "clock_update"
             assert update["clock"]["tick"] == 1
+
+
+def test_websocket_send_after_server_side_close_ends_stream_cleanly(tmp_path: Path) -> None:
+    """uvicorn's keepalive timeout closes the socket and rejects sends before any disconnect event."""
+    app = create_app(db_path=tmp_path / "ws_closed.db")
+    engine = app.state.engine
+    sent = []
+
+    async def run() -> None:
+        connected = False
+
+        async def receive() -> dict:
+            nonlocal connected
+            if not connected:
+                connected = True
+                return {"type": "websocket.connect"}
+            await asyncio.Event().wait()  # no disconnect event ever arrives
+            raise AssertionError("unreachable")
+
+        async def send(message: dict) -> None:
+            sent.append(message["type"])
+            if sent.count("websocket.send") == 1:
+                engine._broadcast({"type": "clock_update"})
+            elif sent.count("websocket.send") > 1:
+                raise RuntimeError(
+                    "Unexpected ASGI message 'websocket.send', after sending 'websocket.close'."
+                )
+
+        scope = {
+            "type": "websocket",
+            "asgi": {"version": "3.0"},
+            "scheme": "ws",
+            "path": "/ws/simulation",
+            "raw_path": b"/ws/simulation",
+            "query_string": b"",
+            "root_path": "",
+            "headers": [],
+            "subprotocols": [],
+            "client": ("127.0.0.1", 1),
+            "server": ("127.0.0.1", 8000),
+        }
+        await asyncio.wait_for(app(scope, receive, send), timeout=10)
+
+    asyncio.run(run())
+    assert sent == ["websocket.accept", "websocket.send", "websocket.send"]
+    assert not engine._subscribers

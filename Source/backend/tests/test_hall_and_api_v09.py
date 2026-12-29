@@ -23,8 +23,8 @@ def test_hall_of_legends_earned_only_purity_provenance_and_bloodline_lineage(tmp
     with TestClient(app) as client:
         # Health & registries check
         h = client.get("/api/health").json()
-        assert h["version"] == "1.0.1"
-        assert h["milestone"] == "System Awakening"
+        assert h["version"] == "1.1.0-dev"
+        assert h["milestone"] == "Sovereign Worlds — Imperial Edition"
         regs = client.get("/api/registries").json()
         assert len(regs["otherworld_backgrounds"]) == 10
         assert len(regs["otherworld_traits"]) == 6

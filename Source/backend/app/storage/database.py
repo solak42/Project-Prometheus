@@ -1,4 +1,4 @@
-"""SQLite storage layer setup, WAL-safe integrity-checked backups, and versioned migrations (v1-v10)."""
+"""SQLite storage layer setup, WAL-safe integrity-checked backups, and versioned migrations (v1-v12)."""
 
 from __future__ import annotations
 
@@ -15,7 +15,7 @@ from app.core.config import (
     LEGACY_MIGRATED_WORLD_THEME,
 )
 
-SCHEMA_VERSION = 11
+SCHEMA_VERSION = 12
 
 
 def utc_now_iso() -> str:
@@ -184,6 +184,12 @@ class Database:
                         conn.execute(
                             "INSERT INTO schema_migrations (version, applied_at) VALUES (?, ?);",
                             (11, utc_now_iso()),
+                        )
+                    if 12 not in applied:
+                        self._apply_v12(conn)
+                        conn.execute(
+                            "INSERT INTO schema_migrations (version, applied_at) VALUES (?, ?);",
+                            (12, utc_now_iso()),
                         )
             finally:
                 conn.close()
@@ -1730,6 +1736,20 @@ class Database:
         conn.execute(
             "CREATE INDEX IF NOT EXISTS idx_conflicts_world_tick ON faction_conflicts(world_id, started_tick DESC);"
         )
+
+    @classmethod
+    def _apply_v12(cls, conn: sqlite3.Connection) -> None:
+        """
+        Non-destructive Schema v12 upgrade: player-directed city building.
+        Adds city orders to settlements and order/payment records to buildings; existing rows keep the defaults.
+        """
+        if "management_json" not in cls._table_columns(conn, "settlements"):
+            conn.execute("ALTER TABLE settlements ADD COLUMN management_json TEXT NOT NULL DEFAULT '{}';")
+        cols = cls._table_columns(conn, "buildings")
+        if "player_ordered" not in cols:
+            conn.execute("ALTER TABLE buildings ADD COLUMN player_ordered INTEGER NOT NULL DEFAULT 0;")
+        if "materials_paid_json" not in cols:
+            conn.execute("ALTER TABLE buildings ADD COLUMN materials_paid_json TEXT;")
 
     @property
     def lock(self) -> threading.RLock:

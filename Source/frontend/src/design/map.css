@@ -1,0 +1,379 @@
+/* ==========================================================================
+   World map stage: 3D view, map HUD and the balanced workspace around it.
+   Token-driven, so every theme shares one layout. Loaded last.
+   ========================================================================== */
+
+/* ── Stage ─────────────────────────────────────────────────────────────── */
+.viewport-shell.is-3d {
+  background: radial-gradient(ellipse at 50% 38%, #2c3b4a 0%, #16202b 48%, #0a0f15 100%);
+}
+:root[data-theme="light_system"] .viewport-shell.is-3d {
+  background: radial-gradient(ellipse at 50% 38%, #f4f8fc 0%, #cfdce9 60%, #aebfd0 100%);
+}
+:root[data-theme="imperial_edition"] .viewport-shell.is-3d {
+  background: radial-gradient(ellipse at 50% 36%, #3b3a3a 0%, #1d1a18 52%, #0c0908 100%);
+}
+.map3d-stage,
+.map3d-canvas,
+.map3d-labels {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.map3d-canvas {
+  display: block;
+  cursor: grab;
+  touch-action: none;
+}
+.map3d-canvas:active {
+  cursor: grabbing;
+}
+.map3d-labels {
+  overflow: hidden;
+  pointer-events: none;
+}
+.map3d-label {
+  position: absolute;
+  top: 0;
+  left: 0;
+  visibility: hidden;
+  padding: 2px 7px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 4px;
+  background: rgba(12, 13, 16, 0.78);
+  color: #f1ede4;
+  font: 600 11px/14px var(--font-sans, inherit);
+  white-space: nowrap;
+  pointer-events: auto;
+  cursor: pointer;
+}
+.map3d-label:hover,
+.map3d-label.is-selected {
+  border-color: #5de4f5;
+  color: #ffffff;
+}
+.map3d-label.is-capital {
+  border-color: rgba(255, 216, 77, 0.6);
+  color: #ffe08a;
+}
+.map3d-label.is-ruin {
+  color: #a5a9b0;
+  font-weight: 500;
+}
+.map3d-loading {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: var(--text-secondary);
+  font-size: 12px;
+  letter-spacing: 0.1em;
+}
+
+/* ── HUD: one tidy row on top, camera on the right, legend below ───────── */
+.hud-top-bar {
+  align-items: flex-start;
+  flex-wrap: nowrap;
+}
+.hud-top-group {
+  min-width: 0;
+}
+.hud-top-bar > .hud-top-group:last-child {
+  flex-wrap: nowrap;
+  flex-shrink: 0;
+}
+.hud-pill-group,
+.hud-search-wrap,
+.legend-bar,
+.cursor-bar {
+  min-height: 32px;
+  box-sizing: border-box;
+  border-color: var(--border-subtle);
+  background: var(--surface-glass, rgba(10, 16, 26, 0.88));
+}
+.hud-pill-group {
+  padding: 3px 4px;
+  gap: 3px;
+}
+.hud-tab {
+  height: 24px;
+  padding: 0 8px;
+  font-size: 11.5px;
+}
+.hud-tab.active {
+  background: var(--accent-cyan-soft, var(--cyan-dim));
+  border-color: var(--border-accent);
+  color: var(--text-primary);
+}
+.hud-tab:focus-visible,
+.hud-icon-btn:focus-visible,
+.hud-layer-item:focus-visible,
+.hud-compass:focus-visible {
+  outline: 2px solid var(--cyan);
+  outline-offset: 1px;
+}
+[data-theme="imperial_edition"] .hud-tab {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+}
+[data-theme="imperial_edition"] .hud-tab.active {
+  background: linear-gradient(180deg, rgba(184, 139, 67, 0.38) 0%, rgba(92, 66, 26, 0.42) 100%);
+  border-color: #c79a4c;
+  color: #fff3d6;
+}
+
+.hud-layer-picker {
+  position: relative;
+  z-index: 40;
+}
+.hud-layer-btn {
+  min-width: 122px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+.hud-layer-btn > span {
+  flex: 1;
+  text-align: left;
+}
+.hud-layer-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  display: grid;
+  grid-template-columns: repeat(2, 132px);
+  gap: 10px;
+  padding: 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  background: var(--bg-elevated);
+  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.55);
+}
+.hud-layer-group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.hud-layer-group .micro-label {
+  padding: 0 8px 4px;
+}
+.hud-layer-item {
+  height: 28px;
+  padding: 0 8px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+.hud-layer-item:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+.hud-layer-item.active {
+  border-color: var(--border-accent);
+  background: var(--bg-hover);
+  color: var(--text-primary);
+  font-weight: 700;
+}
+
+.hud-search-wrap {
+  color: var(--text-secondary);
+}
+.hud-search-input,
+[data-theme="imperial_edition"] input[type="text"].hud-search-input {
+  width: 150px;
+  border: none;
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-primary);
+  font-size: 11.5px;
+}
+
+.hud-nav {
+  position: absolute;
+  right: 10px;
+  top: 52px;
+  z-index: 9;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  pointer-events: none;
+}
+.hud-nav-stack {
+  flex-direction: column;
+  flex-wrap: nowrap;
+  width: 40px;
+  padding: 4px 0;
+}
+.hud-nav-stack .hud-icon-btn {
+  width: 30px;
+  height: 26px;
+}
+.hud-nav-stack .zoom-readout {
+  min-width: 0;
+  font-size: 10px;
+}
+.hud-nav-sep {
+  width: 22px;
+  height: 1px;
+  background: var(--border-subtle);
+}
+.hud-compass {
+  position: relative;
+  width: 58px;
+  height: 58px;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--text-secondary);
+  cursor: pointer;
+  pointer-events: auto;
+  transform: rotate(var(--bearing, 0deg));
+}
+.hud-compass .imperial-compass-img {
+  display: none;
+}
+.hud-compass-fallback {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+}
+.hud-compass-n {
+  position: absolute;
+  top: -1px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 10px;
+  font-weight: 800;
+  color: var(--text-primary);
+  text-shadow: 0 1px 2px #000;
+}
+[data-theme="imperial_edition"] .hud-compass .imperial-compass-img {
+  display: block;
+  position: static;
+  width: 58px;
+  height: 58px;
+}
+[data-theme="imperial_edition"] .hud-compass-fallback {
+  display: none;
+}
+
+.legend-bar,
+.cursor-bar {
+  padding: 4px 10px;
+  font-size: 11px;
+}
+.hud-bottom-bar {
+  flex-wrap: nowrap;
+  align-items: flex-end;
+}
+
+/* ── Workspace balance: slimmer frame, compact deck, visible filters ───── */
+[data-theme="imperial_edition"] .v101-map-pane {
+  border-width: 11px;
+  border-image-width: 17px 19px 14px 19px;
+}
+.v11-bottom-chronicle {
+  flex: 1 1 64%;
+}
+.v11-bottom-context {
+  flex: 1 1 36%;
+  min-width: 300px;
+  box-sizing: border-box;
+  padding: 8px 10px;
+  gap: 6px;
+}
+.v11-ctx-header > .micro-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.v11-ctx-header > div {
+  flex-shrink: 0;
+}
+.v11-ctx-grid {
+  flex: 1 1 auto;
+  grid-auto-rows: 1fr;
+}
+.v11-ctx-cell,
+[data-theme="imperial_edition"] .v11-ctx-cell {
+  justify-content: center;
+  min-height: 0;
+  padding: 4px 10px;
+  border: 1px solid var(--border-subtle);
+  border-image: none;
+  border-radius: 5px;
+  box-shadow: none;
+}
+.v11-ctx-cell .muted {
+  font-size: 10px;
+}
+.v11-ctx-cell strong {
+  font-size: 13px;
+}
+/* Deck colours were hard-coded dark, leaving dark text on dark cards in the light theme. */
+.v11-bottom-context {
+  background: var(--bg-panel);
+}
+.v11-ctx-cell {
+  background-color: var(--bg-elevated);
+}
+/* The filters used to wrap onto a second row that the fixed-height header clipped away. */
+.notif-dock-header,
+[data-theme="imperial_edition"] .notif-dock-header {
+  flex-wrap: nowrap;
+  padding: 0 8px;
+}
+.notif-dock-controls,
+[data-theme="imperial_edition"] .notif-dock-controls {
+  flex-wrap: nowrap;
+  overflow: hidden;
+}
+.notif-collapse-btn {
+  flex-shrink: 0;
+}
+
+@container mapstage (max-width: 860px) {
+  .hud-toggle-label {
+    display: none;
+  }
+  .hud-search-input,
+  [data-theme="imperial_edition"] input[type="text"].hud-search-input {
+    width: 118px;
+  }
+}
+@container mapstage (max-width: 620px) {
+  .cursor-bar {
+    display: none;
+  }
+}
+.viewport-shell {
+  container: mapstage / inline-size;
+}
+@container dock (max-width: 760px) {
+  .notif-tool-btn span {
+    display: none;
+  }
+}
+@container dock (max-width: 560px) {
+  .notif-search-box {
+    display: none;
+  }
+}
+.v11-bottom-chronicle {
+  container: dock / inline-size;
+}
+
+/* Short windows: give the height back to the map. */
+@media (max-height: 640px) {
+  .hud-nav {
+    transform: scale(0.86);
+    transform-origin: top right;
+  }
+}

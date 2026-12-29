@@ -5,7 +5,23 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [1.1.0-dev] - 2026-12-19 — Sovereign Worlds *(Development Build — Pending Personal Approval)*
 
+### Fixed
+- **Founding a settlement without a name or founders** no longer fails, and a new settlement can no longer be placed on top of an existing building.
+- **WebSocket telemetry (`ws.py`)**: A client that stopped answering keepalive pings (frozen window, PC asleep) no longer triggers an `Unexpected ASGI message 'websocket.send'` traceback; the stream now ends cleanly and the UI reconnects.
+- **Chronicle filters & telemetry deck**: The System Chronicle filter controls were clipped out of view and the telemetry cards were cut off; both are fully visible again, including in the light theme.
+
 ### Added & Improved
+- **Player City Building (`city_management.py`, `CityCommandPanel.tsx`, `src/city/`)**:
+  - Press `B` or **Build** to open a command deck: city resources, 15 buildings with hotkeys, green tiles and a ghost on the map, `Shift` to place several, right-click or `Esc` to cancel. Villagers do the building with the city's own materials.
+  - Found cities by clicking the map, rename them, assign villagers to building, food, wood, stone, clay or ore, add villagers for food, repair, demolish, choose what is built first, and decide whether residents also build on their own. **Free build** places finished buildings at no cost.
+  - The deck shows what the city needs for its next rank, or to keep the one it has.
+  - Requires interventions to be turned on for the world; every order is audited. Schema v12 (automatic backup before migration). Worlds without city orders simulate exactly as before.
+  - Each building type has its own 3D model, with scaffolding while under construction.
+- **3D World Map (`WorldMap3D.tsx`, `src/map3d/`)**:
+  - Added a true 3D realm built from tile elevation, with animated water, seasonal snow, forests, tiered settlements, buildings, roads, territory, souls, wildlife, monsters and caravans. Pan, zoom, rotate, tilt, top-down view and a clickable compass. All 12 map layers, search, follow and click-to-inspect are supported.
+  - The 2D map remains one click away, the choice is remembered, and 2D is used automatically when WebGL is unavailable. three.js (MIT) is bundled locally and loaded only when 3D is shown.
+- **Balanced Map Workspace (`WorldCanvas.tsx`, `map.css`)**:
+  - Replaced the wrapping rows of layer tabs with one layer menu and compact toggles, moved camera controls to the right edge, highlighted the active layer, slimmed the map frame and gave the System Chronicle more room beside a compact telemetry deck. Resource markers now start hidden.
 - **Phase A — Simulation Stability (`engine.py`, `config.py`, `progression.py`, `adventurers.py`)**:
   - Resolved the Year 251/316 `Run`-stopping bug by separating disk autosave flush time from pure simulation tick latency, raising `PERF_SAFE_PAUSE_TICK_MS` to `1500 ms`, clearing stale tick samples on `resume`, and auto-respawning `_tick_loop` if exited. Verified continuous playback across Year 251, Year 316, and Year 501+.
   - Enforced canonical sorting on `citizen.skills`, `citizen.titles_earned`, and finished-quest pruning for exact bit-for-bit save/load determinism.

@@ -327,8 +327,8 @@ def test_v06_economy_api_endpoints_and_chronicle_report(tmp_path: Path) -> None:
     app = create_app(db_path=tmp_path / "v06_api.db")
     with TestClient(app) as client:
         h = client.get("/api/health").json()
-        assert h["version"] == "1.0.1"
-        assert h["milestone"] == "System Awakening"
+        assert h["version"] == "1.1.0-dev"
+        assert h["milestone"] == "Sovereign Worlds — Imperial Edition"
 
         reg = client.get("/api/registries").json()
         assert len(reg["commodities"]) >= 13

@@ -61,6 +61,36 @@ _TIER_ORDER: Tuple[SettlementTierType, ...] = (
     "city",
 )
 
+# People, then completed buildings (type, count, singular, plural). Hamlet and village alternatives: see tier_gaps.
+_HALLS = (
+    ("administrative_hall", 1, "admin hall", "admin halls"),
+    ("learning_hall", 1, "school", "schools"),
+    ("guild_hall", 1, "guild hall", "guild halls"),
+    ("basic_workshop", 1, "workshop", "workshops"),
+)
+_TIER_NEEDS: Dict[str, Tuple[int, Tuple[Tuple[str, int, str, str], ...]]] = {
+    "hamlet": (12, ()),
+    "village": (
+        25,
+        (
+            ("family_home", 5, "house", "houses"),
+            ("granary", 1, "granary", "granaries"),
+            ("communal_hall", 1, "town hall", "town halls"),
+            ("farm_plot", 2, "farm", "farms"),
+        ),
+    ),
+    "town": (60, (("family_home", 12, "house", "houses"), *_HALLS)),
+    "city": (
+        140,
+        (
+            ("family_home", 28, "house", "houses"),
+            ("granary", 2, "granary", "granaries"),
+            ("storehouse", 2, "storehouse", "storehouses"),
+            *_HALLS,
+        ),
+    ),
+}
+
 
 def compute_nomadic_preference(citizen: CitizenData) -> float:
     """Deterministic emergent nomadic tendency from independent personality traits."""
@@ -287,6 +317,40 @@ class SettlementSystem:
             for b in self.buildings_by_settlement.get(settlement_id, ())
         )
 
+    def tier_gaps(self, s: SettlementData, tier: SettlementTierType) -> List[str]:
+        """What the settlement still lacks for a tier, in plain words; empty when it qualifies."""
+        gaps: List[str] = []
+        need = _TIER_NEEDS.get(tier)
+        if need is None:
+            return gaps
+        people, buildings = need
+
+        def lack(count: int, one: str, many: str) -> None:
+            if count > 0:
+                gaps.append(f"{count} more {one if count == 1 else many}")
+
+        lack(people - s.resident_count, "person", "people")
+        for building_type, wanted, one, many in buildings:
+            if building_type == "farm_plot":
+                have = s.farms_count
+            else:
+                have = self.count_completed_building(s.id, building_type)
+            lack(wanted - have, one, many)
+        wells = self.count_completed_building(s.id, "well")
+        if tier == "hamlet":
+            homes = self.count_completed_building(s.id, "family_home")
+            if not (homes >= 2 or (homes >= 1 and self.count_completed_building(s.id, "temporary_shelter") >= 2)):
+                lack(2 - homes, "house", "houses")
+            if not (self.count_completed_building(s.id, "storehouse") or wells or s.farms_count):
+                gaps.append("a storehouse, well or farm")
+        elif tier == "village" and not (wells or s.reserves.water > 0):
+            gaps.append("a well")
+        return gaps
+
+    def earned_tier(self, s: SettlementData) -> SettlementTierType:
+        """Highest tier whose population AND infrastructure needs are both met."""
+        return next((t for t in reversed(_TIER_ORDER) if not self.tier_gaps(s, t)), "encampment")
+
     def count_completed_building(self, settlement_id: str, building_type: str) -> int:
         return sum(
             1
@@ -336,8 +400,8 @@ class SettlementSystem:
 
     def _generate_settlement_name(self, founders: List[CitizenData], tick: int, x: int, y: int) -> str:
         rng = FastRNG.mix(self._base_seed_int, tick + 17, x * 131 + y)
-        lead = founders[0]
-        sp = self.species_registry.get(lead.species_id)
+        # A settlement founded before anyone lives there borrows human naming.
+        sp = self.species_registry.get(founders[0].species_id if founders else "human")
         prefix = rng.choice(sp.name_prefixes)
         suffix = rng.choice(_SETTLEMENT_SUFFIXES)
         raw = f"{prefix}{suffix}"
@@ -836,7 +900,7 @@ class SettlementSystem:
             if s.status == "abandoned" or s.resident_count == 0:
                 continue
             self._recompute_settlement_capacities(s)
-            if s.buildings_constructing >= 2:
+            if s.buildings_constructing >= 2 or not s.management.auto_build:
                 continue
 
             desired: Optional[str] = None
@@ -900,12 +964,15 @@ class SettlementSystem:
                 pos = self._pick_building_tile(s, bdef, tiles, max_radius=3)
                 if pos is None:
                     continue
-                paid = spend_settlement_materials(s, bdef.material_costs, ledger=self.ledger)
+                cost = bdef.material_costs
+                paid = spend_settlement_materials(s, cost, ledger=self.ledger)
                 if not paid and bdef.alt_material_costs:
-                    paid = spend_settlement_materials(s, bdef.alt_material_costs, ledger=self.ledger)
+                    cost = bdef.alt_material_costs
+                    paid = spend_settlement_materials(s, cost, ledger=self.ledger)
                 if not paid:
                     continue
-                self._create_building_site(s, desired, pos[0], pos[1], initial_progress=0.0)
+                site = self._create_building_site(s, desired, pos[0], pos[1], initial_progress=0.0)
+                site.materials_paid = dict(cost)
                 self.add_history(s, tick, "CONSTRUCTION", f"Started building {bdef.name} at ({pos[0]}, {pos[1]}).")
                 break
 
@@ -939,54 +1006,79 @@ class SettlementSystem:
         self.dirty_buildings.add(building.id)
 
         if building.work_progress >= building.work_required:
-            building.status = "complete"
-            building.built_tick = tick
-            building.condition = 1.0
-            if building.building_type in ("basic_workshop", "marketplace", "smeltery", "smithy"):
-                building.owner_citizen_id = citizen.id
-
-            # If a Farm Plot finished, register its FarmPlotData entity cleanly (never duplicate coords)
-            if building.building_type == "farm_plot":
-                matching = [
-                    fp
-                    for fp in self.farms_by_settlement.get(settlement.id, ())
-                    if fp.x == building.x and fp.y == building.y
-                ]
-                if not matching:
-                    fid = f"frm-{self._next_farm_seq:04d}"
-                    self._next_farm_seq += 1
-                    fp = FarmPlotData(id=fid, settlement_id=settlement.id, x=building.x, y=building.y)
-                    self.farms[fid] = fp
-                    self.farms_by_settlement.setdefault(settlement.id, []).append(fp)
-                    self.dirty_farms.add(fid)
-                    self.deleted_farms.discard(fid)
-                else:
-                    existing_fp = matching[0]
-                    existing_fp.crop_state = "fallow"
-                    existing_fp.growth_progress = 0.0
-                    existing_fp.tended_ticks = 0
-                    self.dirty_farms.add(existing_fp.id)
-                    self.deleted_farms.discard(existing_fp.id)
-                    # Retire any extra duplicate farm rows at the same coordinate
-                    for dup in matching[1:]:
-                        self._retire_farm_plot(settlement.id, dup.id)
-
-            self._recompute_settlement_capacities(settlement)
-            msg = f"{building.name} completed in {settlement.name} (assisted by {citizen.name})."
-            self.add_history(settlement, tick, "BUILDING", msg)
-            notifications.append(("BUILDING_COMPLETED", f"BUILDING COMPLETED — {building.name}", msg, citizen.id))
-            if building.building_type == "marketplace":
-                m_msg = f"Market Square opened in {settlement.name}, anchoring local pricing and commerce!"
-                global_events.append(("ECONOMY", m_msg))
-                notifications.append(("MARKET_OPENED", f"MARKET OPENED — {settlement.name}", m_msg, citizen.id))
-                if chronicle_stats is not None:
-                    chronicle_stats["markets_opened"] = chronicle_stats.get("markets_opened", 0) + 1
-            elif building.building_type in ("communal_hall", "learning_hall", "arcane_academy", "guild_hall", "administrative_hall", "smeltery", "smithy"):
-                global_events.append(("CONSTRUCTION", msg))
-            if chronicle_stats is not None:
-                chronicle_stats["buildings_constructed"] += 1
+            self.complete_building(settlement, building, tick, notifications, global_events, chronicle_stats, citizen)
             return True
         return False
+
+    def next_construction_site(self, settlement: SettlementData) -> Optional[BuildingData]:
+        """The site residents work on: the player's urgent one, then other player orders, then their own."""
+        sites = [b for b in self.buildings_by_settlement.get(settlement.id, ()) if b.status == "under_construction"]
+        urgent = settlement.management.priority_building_id
+        return min(sites, key=lambda b: (b.id != urgent, not b.player_ordered), default=None)
+
+    def complete_building(
+        self,
+        settlement: SettlementData,
+        building: BuildingData,
+        tick: int,
+        notifications: List[Tuple[NotificationCategoryType, str, str, Optional[str]]],
+        global_events: List[Tuple[str, str]],
+        chronicle_stats: Optional[Dict[str, int]] = None,
+        citizen: Optional[CitizenData] = None,
+    ) -> None:
+        """Open a finished building for use. citizen is the resident who completed it, if any."""
+        citizen_id = citizen.id if citizen else None
+        building.status = "complete"
+        building.work_progress = building.work_required
+        building.built_tick = tick
+        building.condition = 1.0
+        if settlement.management.priority_building_id == building.id:
+            settlement.management.priority_building_id = None
+        self.dirty_buildings.add(building.id)
+        if building.building_type in ("basic_workshop", "marketplace", "smeltery", "smithy"):
+            building.owner_citizen_id = citizen_id
+
+        # If a Farm Plot finished, register its FarmPlotData entity cleanly (never duplicate coords)
+        if building.building_type == "farm_plot":
+            matching = [
+                fp
+                for fp in self.farms_by_settlement.get(settlement.id, ())
+                if fp.x == building.x and fp.y == building.y
+            ]
+            if not matching:
+                fid = f"frm-{self._next_farm_seq:04d}"
+                self._next_farm_seq += 1
+                fp = FarmPlotData(id=fid, settlement_id=settlement.id, x=building.x, y=building.y)
+                self.farms[fid] = fp
+                self.farms_by_settlement.setdefault(settlement.id, []).append(fp)
+                self.dirty_farms.add(fid)
+                self.deleted_farms.discard(fid)
+            else:
+                existing_fp = matching[0]
+                existing_fp.crop_state = "fallow"
+                existing_fp.growth_progress = 0.0
+                existing_fp.tended_ticks = 0
+                self.dirty_farms.add(existing_fp.id)
+                self.deleted_farms.discard(existing_fp.id)
+                # Retire any extra duplicate farm rows at the same coordinate
+                for dup in matching[1:]:
+                    self._retire_farm_plot(settlement.id, dup.id)
+
+        self._recompute_settlement_capacities(settlement)
+        by = f" (assisted by {citizen.name})" if citizen else ""
+        msg = f"{building.name} completed in {settlement.name}{by}."
+        self.add_history(settlement, tick, "BUILDING", msg)
+        notifications.append(("BUILDING_COMPLETED", f"BUILDING COMPLETED — {building.name}", msg, citizen_id))
+        if building.building_type == "marketplace":
+            m_msg = f"Market Square opened in {settlement.name}, anchoring local pricing and commerce!"
+            global_events.append(("ECONOMY", m_msg))
+            notifications.append(("MARKET_OPENED", f"MARKET OPENED — {settlement.name}", m_msg, citizen_id))
+            if chronicle_stats is not None:
+                chronicle_stats["markets_opened"] = chronicle_stats.get("markets_opened", 0) + 1
+        elif building.building_type in ("communal_hall", "learning_hall", "arcane_academy", "guild_hall", "administrative_hall", "smeltery", "smithy"):
+            global_events.append(("CONSTRUCTION", msg))
+        if chronicle_stats is not None:
+            chronicle_stats["buildings_constructed"] += 1
 
     _MAINTENANCE_PRIORITY: Dict[str, int] = {
         "basic_workshop": 0,
@@ -1015,6 +1107,18 @@ class SettlementSystem:
             self.farms_by_settlement[settlement_id] = [
                 fp for fp in self.farms_by_settlement[settlement_id] if fp.id != farm_id
             ]
+
+    def retire_building(self, building: BuildingData) -> None:
+        """Take a building off the map (collapse or demolition), keeping its record as history."""
+        building.status = "abandoned"
+        self.dirty_buildings.add(building.id)
+        spot = (building.x, building.y)
+        if not any(b.status != "abandoned" and (b.x, b.y) == spot for b in self.buildings.values()):
+            self.occupied_building_tiles.discard(spot)
+        if building.building_type == "farm_plot":
+            for fp in list(self.farms_by_settlement.get(building.settlement_id, ())):
+                if (fp.x, fp.y) == spot:
+                    self._retire_farm_plot(building.settlement_id, fp.id)
 
     def can_afford_maintenance(self, settlement: SettlementData, building: BuildingData) -> bool:
         """Verify whether settlement reserves currently hold all materials required to repair building."""
@@ -1112,16 +1216,7 @@ class SettlementSystem:
                 b.condition = round(max(0.0, b.condition - decay), 4)
                 if b.condition <= 0.0:
                     b.condition = 0.0
-                    b.status = "abandoned"
-                    self.occupied_building_tiles.discard((b.x, b.y))
-                    if b.building_type == "farm_plot":
-                        stale = [
-                            fp.id
-                            for fp in self.farms_by_settlement.get(s.id, ())
-                            if fp.x == b.x and fp.y == b.y
-                        ]
-                        for fid in stale:
-                            self._retire_farm_plot(s.id, fid)
+                    self.retire_building(b)
                     self.add_history(s, tick, "DECAY", f"{b.name} at ({b.x}, {b.y}) collapsed from disrepair.")
                 elif b.condition < 0.20 and b.status == "complete":
                     b.status = "damaged"
@@ -1162,53 +1257,8 @@ class SettlementSystem:
                 s.zero_pop_ticks = 0
 
             # 3. Tier evaluation strictly requiring BOTH population AND completed infrastructure
-            homes = self.count_completed_building(s.id, "family_home")
-            shelters = self.count_completed_building(s.id, "temporary_shelter")
-            granaries = self.count_completed_building(s.id, "granary")
-            storehouses = self.count_completed_building(s.id, "storehouse")
-            wells = self.count_completed_building(s.id, "well")
-            farms = s.farms_count
-            comm_hall = self.count_completed_building(s.id, "communal_hall")
-            learn_hall = self.count_completed_building(s.id, "learning_hall")
-            workshop = self.count_completed_building(s.id, "basic_workshop")
-            guild_hall = self.count_completed_building(s.id, "guild_hall")
-            admin_hall = self.count_completed_building(s.id, "administrative_hall")
             pop = s.resident_count
-
-            new_tier: SettlementTierType = "encampment"
-            if (
-                pop >= 140
-                and homes >= 28
-                and granaries >= 2
-                and storehouses >= 2
-                and admin_hall >= 1
-                and learn_hall >= 1
-                and guild_hall >= 1
-                and workshop >= 1
-            ):
-                new_tier = "city"
-            elif (
-                pop >= 60
-                and homes >= 12
-                and admin_hall >= 1
-                and learn_hall >= 1
-                and workshop >= 1
-                and guild_hall >= 1
-            ):
-                new_tier = "town"
-            elif (
-                pop >= 25
-                and homes >= 5
-                and granaries >= 1
-                and comm_hall >= 1
-                and farms >= 2
-                and (wells >= 1 or s.reserves.water > 0)
-            ):
-                new_tier = "village"
-            elif pop >= 12 and (homes >= 2 or (homes >= 1 and shelters >= 2)) and (storehouses >= 1 or wells >= 1 or farms >= 1):
-                new_tier = "hamlet"
-            else:
-                new_tier = "encampment"
+            new_tier = self.earned_tier(s)
 
             old_idx = _TIER_ORDER.index(s.tier)
             new_idx = _TIER_ORDER.index(new_tier)

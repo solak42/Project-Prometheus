@@ -61,6 +61,7 @@ from app.models.schemas import (
     ChronicleSummary,
     CitizenData,
     CitizenDetailResponse,
+    CityBuildOptions,
     CitizenPersonalEvent,
     CivicSummary,
     CivilizationAnalyticsResponse,
@@ -160,6 +161,7 @@ from app.simulation.ollama_client import LocalOllamaClient
 from app.simulation.otherworld import OtherworldRegistry, OtherworldSystem
 from app.simulation.progression import ProgressionSystem
 from app.simulation.roads import RoadSystem
+from app.simulation import city_management
 from app.simulation.settlements import BuildingRegistry, SettlementSystem
 from app.simulation.species import SpeciesRegistry, get_default_species_registry
 from app.simulation.technology import TechnologyRegistry, TechnologySystem
@@ -239,6 +241,21 @@ def recommend_speed_and_tier(
         else:
             rec = 50 if living_count <= 500 else 25
     return rec, tier
+
+
+# Player-directed city building: saved incrementally and refreshed without reloading the client.
+_CITY_ACTIONS = frozenset(
+    {
+        "place_building",
+        "demolish_building",
+        "repair_building",
+        "prioritize_building",
+        "assign_workers",
+        "recruit_settlers",
+        "rename_settlement",
+        "set_auto_build",
+    }
+)
 
 
 class SimulationEngine:
@@ -3948,7 +3965,18 @@ class SimulationEngine:
             raise RuntimeError("Simulation subsystems are not initialized for active world.")
 
         notifs: List[Tuple[NotificationCategoryType, str, str, Optional[str]]] = []
-        if req.intervention_type in ("add_citizens", "found_settlement", "build_road"):
+        city_action = req.intervention_type in _CITY_ACTIONS
+        city_events: List[Tuple[str, str]] = []
+        if city_action:
+            record, new_citizens = self._execute_city_action(req, notifs, city_events)
+            new_citizen = None
+            sanctuaries_changed = False
+            for nc in new_citizens:
+                self._living_citizens.append(nc)
+                self._citizen_by_id[nc.id] = nc
+                self._citizen_system.spatial.add(nc.id, nc.x, nc.y)
+                self._dirty_citizens.add(nc.id)
+        elif req.intervention_type in ("add_citizens", "found_settlement", "build_road"):
             record, new_citizens = self._execute_sovereign_intervention(req, notifs)
             new_citizen = None
             sanctuaries_changed = False
@@ -3997,7 +4025,8 @@ class SimulationEngine:
 
         self._active_events = self._repo.add_events_with_ticks(
             world_id,
-            [(self._clock.tick, "INTERVENTION", f"[INTERVENTION] {record.effect_summary}")],
+            [(self._clock.tick, "INTERVENTION", f"[INTERVENTION] {record.effect_summary}")]
+            + [(self._clock.tick, cat, msg) for cat, msg in city_events],
         )
         if notifs:
             inserted = self._repo.add_notifications_bulk(
@@ -4016,9 +4045,132 @@ class SimulationEngine:
         )
         self._civic_summary = self._compute_civic_summary()
         self._otherworld_summary = self._compute_otherworld_summary()
-        self._flush_persistence(log_event=False, force_full=True)
-        self._broadcast_world_changed()
+        if city_action:
+            # Building is a rapid-fire activity: save only what changed, and nudge clients instead of reloading them.
+            self._flush_persistence(log_event=False)
+            self._broadcast_clock(force=True)
+        else:
+            self._flush_persistence(log_event=False, force_full=True)
+            self._broadcast_world_changed()
         return record
+
+    def _city_blocked_tiles(self) -> Set[Tuple[int, int]]:
+        blocked: Set[Tuple[int, int]] = set()
+        if self._road_system is not None:
+            for rd in self._road_system.roads.values():
+                if rd.status != "abandoned":
+                    blocked.update((t[0], t[1]) for t in rd.tiles)
+        if self._dungeon is not None and self._dungeon.discovered:
+            blocked.add((self._dungeon.x, self._dungeon.y))
+        return blocked
+
+    def get_city_build_options(self, settlement_id: str, free: bool = False) -> Optional[CityBuildOptions]:
+        ss = self._settlement_system
+        s = ss.settlements.get(settlement_id) if ss is not None else None
+        if ss is None or s is None or s.status == "abandoned" or self._active_world is None:
+            return None
+        return city_management.build_options(
+            ss, s, self._active_tiles, self._city_blocked_tiles(), self._active_world.world_theme, free
+        )
+
+    def _execute_city_action(
+        self,
+        req: ExecuteInterventionRequest,
+        notifications: List[Tuple[NotificationCategoryType, str, str, Optional[str]]],
+        events: List[Tuple[str, str]],
+    ) -> Tuple[ObserverInterventionData, List[CitizenData]]:
+        """Player-directed city building (v1.1), audited like every other intervention."""
+        assert self._active_world is not None and self._settlement_system is not None
+        world = self._active_world
+        ss = self._settlement_system
+        tick = self._clock.tick
+        if world.observer_mode != "intervention_enabled":
+            raise PermissionError("City building is off for this world. Turn it on first.")
+        if not req.confirmed:
+            raise ValueError("Every observer intervention requires explicit confirmation (confirmed=true).")
+
+        s = city_management.require_city(ss, req.target_settlement_id)
+        action = req.intervention_type
+        x, y = s.x, s.y
+        params: Dict[str, Any] = {"free": True} if req.free else {}
+        delta: Dict[str, Any] = {}
+        settlers: List[CitizenData] = []
+
+        if action == "place_building":
+            b = city_management.place_building(
+                ss, s, req.building_type, req.x, req.y, self._active_tiles,
+                self._city_blocked_tiles(), world.world_theme, req.free, tick,
+            )
+            if req.free:
+                ss.complete_building(s, b, tick, notifications, events)
+            x, y = b.x, b.y
+            params.update(building_id=b.id, building_type=b.building_type)
+            delta = {f"spent_{m}": q for m, q in (b.materials_paid or {}).items()}
+            summary = f"Observer {'raised' if req.free else 'ordered'} a {b.name} in {s.name} at ({x},{y})."
+        elif action in ("demolish_building", "repair_building", "prioritize_building"):
+            b = city_management.require_building(ss, s, req.building_id)
+            x, y = b.x, b.y
+            params.update(building_id=b.id, building_type=b.building_type)
+            if action == "demolish_building":
+                returned = city_management.demolish_building(ss, s, b, tick)
+                delta = {f"returned_{m}": q for m, q in returned.items()}
+                summary = f"Observer removed the {b.name} in {s.name} at ({x},{y})."
+            elif action == "repair_building":
+                spent = city_management.repair_building(ss, s, b, req.free, tick)
+                delta = {f"spent_{m}": q for m, q in spent.items()}
+                summary = f"Observer repaired the {b.name} in {s.name} at ({x},{y})."
+            else:
+                if b.status != "under_construction":
+                    raise ValueError(f"{b.name} is already built.")
+                s.management.priority_building_id = b.id
+                ss.dirty_settlements.add(s.id)
+                summary = f"Observer asked {s.name} to build its {b.name} at ({x},{y}) next."
+        elif action == "assign_workers":
+            params["workers"] = city_management.set_workers(ss, s, req.workers)
+            jobs = ", ".join(f"{n} {job}" for job, n in params["workers"].items()) or "none"
+            summary = f"Observer set work assignments in {s.name}: {jobs}."
+        elif action == "recruit_settlers":
+            food_before = s.reserves.food
+            count = city_management.charge_settlers(ss, s, req.population_count, req.free)
+            settlers = self._spawn_observer_citizens(count, req.species_id, s.x, s.y, s, tick)
+            ss._recompute_settlement_capacities(s)
+            ss.dirty_settlements.add(s.id)
+            params["count"] = len(settlers)
+            delta = {"citizens_added": len(settlers), "spent_food": food_before - s.reserves.food}
+            summary = f"Observer brought {len(settlers)} new settler{'' if len(settlers) == 1 else 's'} to {s.name}."
+        elif action == "rename_settlement":
+            name = " ".join((req.settlement_name or "").split())
+            if not 1 <= len(name) <= 40:
+                raise ValueError("A city name must be 1 to 40 characters long.")
+            if any(o.id != s.id and o.name.lower() == name.lower() for o in ss.settlements.values()):
+                raise ValueError(f"Another settlement is already called {name}.")
+            old, s.name = s.name, name
+            params.update(old_name=old, new_name=name)
+            ss.add_history(s, tick, "RENAMED", f"{old} was renamed {name}.")
+            summary = f"Observer renamed {old} to {name}."
+        else:  # set_auto_build
+            s.management.auto_build = bool(req.auto_build)
+            ss.dirty_settlements.add(s.id)
+            params["auto_build"] = s.management.auto_build
+            who = "residents may choose" if s.management.auto_build else "only the Observer chooses"
+            summary = f"In {s.name}, {who} new buildings."
+
+        record = ObserverInterventionData(
+            id=f"intv-{tick}-{world.intervention_count + 1:04d}",
+            world_id=world.id,
+            tick=tick,
+            intervention_type=action,
+            target_type="settlement",
+            target_id=s.id,
+            x=x,
+            y=y,
+            parameters=params,
+            effect_summary=summary,
+            ledger_delta=delta,
+            confirmed=True,
+            created_at=utc_now_iso(),
+        )
+        return record, settlers
 
     def _next_citizen_seq(self) -> int:
         max_n = 0
@@ -4272,6 +4424,8 @@ class SimulationEngine:
         for existing_s in self._settlement_system.settlements.values():
             if existing_s.status != "abandoned" and existing_s.x == tx and existing_s.y == ty:
                 raise ValueError(f"An active settlement '{existing_s.name}' already exists at ({tx},{ty}).")
+        if (tx, ty) in self._settlement_system.occupied_building_tiles:
+            raise ValueError(f"Another settlement already has a building at ({tx},{ty}).")
 
         tier: SettlementTierType = req.settlement_tier or "village"
         is_cap = bool(req.is_capital)
@@ -4335,6 +4489,8 @@ class SimulationEngine:
                     continue
                 nx, ny = tx + dx, ty + dy
                 if 0 <= nx < world.width and 0 <= ny < world.height:
+                    if (nx, ny) in self._settlement_system.occupied_building_tiles:
+                        continue
                     if self._active_tiles[ny * world.width + nx].biome != "water":
                         land_ring.append((nx, ny))
 
@@ -4357,6 +4513,7 @@ class SimulationEngine:
                 work_required=float(bdef.work_required) if bdef else 10.0,
                 condition=1.0,
                 built_tick=tick,
+                materials_paid={},
             )
             self._settlement_system.buildings[bid] = bobj
             self._settlement_system.occupied_building_tiles.add((bx, by))

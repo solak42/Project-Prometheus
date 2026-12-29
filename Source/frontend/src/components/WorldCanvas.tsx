@@ -1,5 +1,28 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Building2, Compass, Grid3x3, Layers, LocateFixed, Map as MapIcon, Search, Sparkles, Users, ZoomIn, ZoomOut } from "lucide-react";
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  Box,
+  Building2,
+  ChevronDown,
+  Compass,
+  Grid3x3,
+  Hammer,
+  Layers,
+  LocateFixed,
+  Map as MapIcon,
+  Minus,
+  Mountain,
+  Plus,
+  RotateCcw,
+  RotateCw,
+  Search,
+  Sparkles,
+  Users,
+} from "lucide-react";
+import { ImperialCompassRose } from "./ui/ImperialFrames";
+import type { WorldMap3DHandle } from "./WorldMap3D";
+import type { CityBuilder } from "../city/useCityBuilder";
+import type { PickResult } from "../map3d/WorldScene";
+import { BIOME_COLORS_3D } from "../map3d/colors";
 import type {
   BuildingData,
   CaravanData,
@@ -62,7 +85,8 @@ interface WorldCanvasProps {
   selectedCitizenId: string | null;
   selectedSettlementId: string | null;
   followingCitizenId: string | null;
-  focusRequest: { x: number; y: number; nonce: number } | null;
+  focusRequest: { x: number; y: number; nonce: number; close?: boolean } | null;
+  builder: CityBuilder;
   onSelectTile: (tile: TileData) => void;
   onSelectCitizenId: (citizenId: string, coords?: { x: number; y: number }) => void;
   onSelectSettlementId: (settlementId: string) => void;
@@ -82,20 +106,47 @@ interface TerrainChunk {
   canvas: HTMLCanvasElement;
 }
 
-const LAYER_OPTIONS: Array<{ id: MapLayer; label: string }> = [
-  { id: "biome", label: "Biomes" },
-  { id: "settlements", label: "Settlements" },
-  { id: "territory", label: "Territory" },
-  { id: "trade", label: "Trade" },
-  { id: "threat", label: "Threat" },
-  { id: "mana", label: "Mana" },
-  { id: "density", label: "Density" },
-  { id: "temperature", label: "Temp" },
-  { id: "aridity", label: "Aridity" },
-  { id: "resources", label: "Resources" },
-  { id: "elevation", label: "Elevation" },
-  { id: "moisture", label: "Moisture" },
+// Loaded on demand so the 3D engine never slows down app start-up or 2D-only use.
+const WorldMap3D = lazy(() => import("./WorldMap3D"));
+
+type MapView = "3d" | "2d";
+const VIEW_KEY = "prometheus.v11.mapView";
+
+function loadMapView(): MapView {
+  try {
+    return window.localStorage.getItem(VIEW_KEY) === "2d" ? "2d" : "3d";
+  } catch {
+    return "3d";
+  }
+}
+
+const LAYER_GROUPS: Array<{ title: string; layers: Array<{ id: MapLayer; label: string }> }> = [
+  {
+    title: "Civilization",
+    layers: [
+      { id: "settlements", label: "Settlements" },
+      { id: "territory", label: "Territory" },
+      { id: "trade", label: "Trade" },
+      { id: "density", label: "Density" },
+      { id: "threat", label: "Threat" },
+    ],
+  },
+  {
+    title: "Land & Climate",
+    layers: [
+      { id: "biome", label: "Biomes" },
+      { id: "elevation", label: "Elevation" },
+      { id: "resources", label: "Resources" },
+      { id: "mana", label: "Mana" },
+      { id: "temperature", label: "Temperature" },
+      { id: "moisture", label: "Moisture" },
+      { id: "aridity", label: "Aridity" },
+    ],
+  },
 ];
+const LAYER_LABELS = Object.fromEntries(
+  LAYER_GROUPS.flatMap((g) => g.layers.map((l) => [l.id, l.label]))
+) as Record<MapLayer, string>;
 
 function drawSettlementIcon(
   ctx: CanvasRenderingContext2D,
@@ -250,6 +301,7 @@ export function WorldCanvas({
   selectedSettlementId,
   followingCitizenId,
   focusRequest,
+  builder,
   onSelectTile,
   onSelectCitizenId,
   onSelectSettlementId,
@@ -266,13 +318,52 @@ export function WorldCanvas({
   const [layer, setLayer] = useState<MapLayer>("biome");
   const [cartoStyle, setCartoStyle] = useState<CartographicStyle>("rich");
   const [showGrid, setShowGrid] = useState(false);
-  const [showResourceNodes, setShowResourceNodes] = useState(true);
+  const [showResourceNodes, setShowResourceNodes] = useState(false);
   const [showCitizens, setShowCitizens] = useState(true);
   const [showInfra, setShowInfra] = useState(true);
   const [mapSearch, setMapSearch] = useState("");
   const [showSearchResults, setShowSearchResults] = useState(false);
   const [hoveredCoord, setHoveredCoord] = useState<{ x: number; y: number } | null>(null);
   const [viewportSize, setViewportSize] = useState({ width: 800, height: 600 });
+
+  const [mapView, setMapView] = useState<MapView>(loadMapView);
+  const [view3dFailed, setView3dFailed] = useState(false);
+  const is3d = mapView === "3d" && !view3dFailed;
+  const map3dRef = useRef<WorldMap3DHandle | null>(null);
+  const compassRef = useRef<HTMLButtonElement | null>(null);
+  const [zoom3d, setZoom3d] = useState(1);
+  const [layerMenuOpen, setLayerMenuOpen] = useState(false);
+  const layerMenuRef = useRef<HTMLDivElement | null>(null);
+
+  const { buildTool, selectedBuilding } = builder;
+
+  const switchView = (next: MapView) => {
+    setMapView(next);
+    setHoveredCoord(null);
+    try {
+      window.localStorage.setItem(VIEW_KEY, next);
+    } catch {
+      // preference simply is not remembered
+    }
+  };
+
+  useEffect(() => {
+    if (!layerMenuOpen) return;
+    const onDown = (e: PointerEvent) => {
+      if (!layerMenuRef.current?.contains(e.target as Node)) setLayerMenuOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      e.stopPropagation();
+      setLayerMenuOpen(false);
+    };
+    window.addEventListener("pointerdown", onDown);
+    window.addEventListener("keydown", onKey, true);
+    return () => {
+      window.removeEventListener("pointerdown", onDown);
+      window.removeEventListener("keydown", onKey, true);
+    };
+  }, [layerMenuOpen]);
 
   const [camera, setCamera] = useState({ x: 0, y: 0, zoom: 1 });
   const dragRef = useRef<{
@@ -344,7 +435,8 @@ export function WorldCanvas({
   );
 
   const centerOnTile = useCallback(
-    (tx: number, ty: number, minZoom?: number) => {
+    (tx: number, ty: number, minZoom?: number, close?: boolean) => {
+      map3dRef.current?.focusTile(tx, ty, close);
       setCamera((prev) => {
         const nextZoom = minZoom ? Math.max(prev.zoom, minZoom) : prev.zoom;
         const wx = (tx + 0.5) * TILE_PX;
@@ -390,9 +482,13 @@ export function WorldCanvas({
     }
   }, [world, viewportSize.width, viewportSize.height, resetCamera]);
 
+  // Each request moves the camera once; a later resize must not pull the view back.
+  const focusedNonce = useRef(0);
   useEffect(() => {
-    if (focusRequest) {
-      centerOnTile(focusRequest.x, focusRequest.y, 1.35);
+    if (focusRequest && focusRequest.nonce !== focusedNonce.current) {
+      focusedNonce.current = focusRequest.nonce;
+      userInteractedRef.current = true;
+      centerOnTile(focusRequest.x, focusRequest.y, focusRequest.close ? 2 : 1.35, focusRequest.close);
     }
   }, [focusRequest, centerOnTile]);
 
@@ -409,7 +505,7 @@ export function WorldCanvas({
 
   // Rebuild chunked 64x64 offscreen terrain buffers (1 chunk for 64x64, 4 for 128x128, 16 for 256x256)
   useEffect(() => {
-    if (!world || tiles.length === 0) {
+    if (is3d || !world || tiles.length === 0) {
       chunksRef.current = [];
       return;
     }
@@ -648,7 +744,7 @@ export function WorldCanvas({
     }
 
     chunksRef.current = built;
-  }, [world, tiles, tileGrid, getTileAt, layer, cartoStyle, showGrid, showResourceNodes, densityMap, threatGrid, worldWidth, worldHeight]);
+  }, [is3d, world, tiles, tileGrid, getTileAt, layer, cartoStyle, showGrid, showResourceNodes, densityMap, threatGrid, worldWidth, worldHeight]);
 
   // High-performance batched Canvas rendering (scales cleanly to 5,000+ living souls)
   useEffect(() => {
@@ -709,6 +805,20 @@ export function WorldCanvas({
     ctx.strokeStyle = layer === "mana" ? "rgba(167, 139, 250, 0.55)" : "rgba(34, 211, 238, 0.45)";
     ctx.lineWidth = Math.max(1 / camera.zoom, 0.8);
     ctx.strokeRect(0, 0, mapPixelWidth, mapPixelHeight);
+
+    if (buildTool) {
+      ctx.fillStyle = "rgba(107, 227, 138, 0.35)";
+      for (const [x, y] of buildTool.highlight) ctx.fillRect(x * TILE_PX + 1, y * TILE_PX + 1, TILE_PX - 2, TILE_PX - 2);
+      if (hoveredTile) {
+        ctx.fillStyle = buildTool.canPlace(hoveredTile.x, hoveredTile.y) ? "rgba(107, 227, 138, 0.8)" : "rgba(255, 90, 78, 0.75)";
+        ctx.fillRect(hoveredTile.x * TILE_PX + 2, hoveredTile.y * TILE_PX + 2, TILE_PX - 4, TILE_PX - 4);
+      }
+    }
+    if (selectedBuilding) {
+      ctx.strokeStyle = "#FFD84D";
+      ctx.lineWidth = Math.max(2 / camera.zoom, 1.4);
+      ctx.strokeRect(selectedBuilding.x * TILE_PX, selectedBuilding.y * TILE_PX, TILE_PX, TILE_PX);
+    }
 
     if (hoveredTile) {
       const hx = hoveredTile.x * TILE_PX;
@@ -1310,6 +1420,8 @@ export function WorldCanvas({
     viewportSize,
     hoveredTile,
     selectedTile,
+    buildTool,
+    selectedBuilding,
     layer,
     cartoStyle,
     showGrid,
@@ -1320,6 +1432,7 @@ export function WorldCanvas({
     worldHeight,
     sanctuaryWards,
     unclaimedEstateMarkers,
+    is3d,
   ]);
 
   const screenToWorldCoords = (clientX: number, clientY: number) => {
@@ -1358,7 +1471,7 @@ export function WorldCanvas({
     };
     canvas.addEventListener("wheel", onWheel, { passive: false });
     return () => canvas.removeEventListener("wheel", onWheel);
-  }, [world, minAllowedZoom]);
+  }, [world, minAllowedZoom, is3d]);
 
   const mapSearchMatches = useMemo(() => {
     const q = mapSearch.trim().toLowerCase();
@@ -1454,6 +1567,9 @@ export function WorldCanvas({
     setHoveredCoord({ x: pos.tx, y: pos.ty });
   };
 
+  /** Offers a map click to the city builder first. Returns true when it used the click. */
+  const offerToBuilder = (x: number, y: number, keepTool: boolean) => builder.active && builder.clickTile(x, y, keepTool);
+
   const handleMouseUp = (event: React.MouseEvent<HTMLCanvasElement>) => {
     if (!dragRef.current.active) return;
     const wasDrag = dragRef.current.moved;
@@ -1462,6 +1578,8 @@ export function WorldCanvas({
 
     const pos = screenToWorldCoords(event.clientX, event.clientY);
     if (!pos || pos.tx < 0 || pos.ty < 0 || pos.tx >= world.width || pos.ty >= world.height) return;
+
+    if (offerToBuilder(pos.tx, pos.ty, event.shiftKey)) return;
 
     // Prioritize clicking on a Settlement marker
     if (settlements.length > 0) {
@@ -1494,7 +1612,33 @@ export function WorldCanvas({
     }
   };
 
+  const handlePick3d = (hit: PickResult, keepTool: boolean) => {
+    if (hit.kind !== "settlement" && offerToBuilder(hit.x, hit.y, keepTool)) return;
+    if (hit.kind === "settlement") {
+      // Clicking the open city again reaches the building on its centre tile.
+      const s = builder.city;
+      if (s && s.id === hit.id && offerToBuilder(s.x, s.y, false)) return;
+      onSelectSettlementId(hit.id);
+    } else if (hit.kind === "citizen") {
+      onSelectCitizenId(hit.id, { x: hit.x, y: hit.y });
+    } else {
+      const tile = getTileAt(hit.x, hit.y);
+      if (tile) onSelectTile(tile);
+    }
+  };
+
+  const handleView3d = (zoom: number, bearingDeg: number) => {
+    setZoom3d(Math.round(zoom * 10) / 10);
+    // Written straight to the DOM: this runs every frame while rotating.
+    compassRef.current?.style.setProperty("--bearing", `${bearingDeg.toFixed(1)}deg`);
+  };
+
   const zoomBy = (factor: number) => {
+    if (is3d) {
+      map3dRef.current?.zoomBy(factor);
+      return;
+    }
+    userInteractedRef.current = true;
     const cx = viewportSize.width / 2;
     const cy = viewportSize.height / 2;
     setCamera((prev) => {
@@ -1509,19 +1653,83 @@ export function WorldCanvas({
     });
   };
 
+  const biomeSwatches = is3d ? BIOME_COLORS_3D : BIOME_COLORS;
+  const toggles = [
+    { label: "Souls", hint: "living citizens", icon: Users, on: showCitizens, set: setShowCitizens },
+    { label: "Buildings", hint: "buildings, farms and caravans", icon: Building2, on: showInfra, set: setShowInfra },
+    { label: "Resources", hint: "resource deposits", icon: Sparkles, on: showResourceNodes, set: setShowResourceNodes },
+    { label: "Grid", hint: "tile gridlines", icon: Grid3x3, on: showGrid, set: setShowGrid },
+  ];
+
   return (
-    <main className="viewport-shell" ref={containerRef}>
-      <canvas
-        ref={canvasRef}
-        className="world-canvas"
-        onMouseDown={handleMouseDown}
-        onMouseMove={handleMouseMove}
-        onMouseUp={handleMouseUp}
-        onMouseLeave={() => {
-          dragRef.current.active = false;
-          setHoveredCoord(null);
-        }}
-      />
+    <div className={`viewport-shell ${is3d ? "is-3d" : ""}`} ref={containerRef}>
+      {is3d ? (
+        world && (
+          <Suspense fallback={<div className="map3d-loading mono-value">RAISING TERRAIN…</div>}>
+            <WorldMap3D
+              ref={map3dRef}
+              worldId={world.id}
+              startAt={builder.active ? builder.city : null}
+              width={worldWidth}
+              height={worldHeight}
+              viewport={viewportSize}
+              tiles={tiles}
+              layer={layer}
+              densityMap={densityMap}
+              threatGrid={threatGrid}
+              settlements={settlements}
+              buildings={buildings}
+              farms={farms}
+              roads={roads}
+              tradeRoutes={tradeRoutes}
+              territoryCells={territoryCells}
+              conflicts={conflicts}
+              disasters={disasters}
+              sanctuaryWards={sanctuaryWards}
+              markers={markers}
+              speciesMap={speciesMap}
+              wildlife={wildlifeMarkers}
+              monsters={monsterMarkers}
+              parties={partyMarkers}
+              caravans={caravans}
+              estates={unclaimedEstateMarkers}
+              labyrinth={labyrinthMarker}
+              showCitizens={showCitizens}
+              showInfra={showInfra}
+              showGrid={showGrid}
+              showNodes={showResourceNodes}
+              selectedTile={selectedTile}
+              selectedCitizenId={builder.active ? null : selectedCitizenId}
+              selectedSettlementId={selectedSettlementId}
+              buildTool={builder.buildTool}
+              selectedBuilding={builder.selectedBuilding}
+              onCancelTool={() => builder.setTool(null)}
+              onPick={handlePick3d}
+              onHover={setHoveredCoord}
+              onView={handleView3d}
+              onFps={(fps) => onFpsSample?.(fps)}
+              onUnavailable={() => setView3dFailed(true)}
+            />
+          </Suspense>
+        )
+      ) : (
+        <canvas
+          ref={canvasRef}
+          className="world-canvas"
+          onMouseDown={handleMouseDown}
+          onMouseMove={handleMouseMove}
+          onMouseUp={handleMouseUp}
+          onContextMenu={(e) => {
+            if (!builder.tool) return;
+            e.preventDefault();
+            builder.setTool(null);
+          }}
+          onMouseLeave={() => {
+            dragRef.current.active = false;
+            setHoveredCoord(null);
+          }}
+        />
+      )}
 
       {!world && (
         <div className="viewport-empty-overlay">
@@ -1535,72 +1743,74 @@ export function WorldCanvas({
 
       <div className="hud-top-bar">
         <div className="hud-top-group">
-          <div className="hud-pill-group">
-            <Layers size={13} className="text-cyan" />
-            {LAYER_OPTIONS.map((opt) => (
-              <button
-                key={opt.id}
-                type="button"
-                className={`hud-tab ${layer === opt.id ? (opt.id === "mana" ? "active-violet" : "active") : ""}`}
-                onClick={() => setLayer(opt.id)}
-                disabled={!world}
-              >
-                {opt.label}
-              </button>
-            ))}
+          <div className="hud-pill-group hud-layer-picker" ref={layerMenuRef}>
+            <button
+              type="button"
+              className="hud-tab hud-layer-btn"
+              onClick={() => setLayerMenuOpen((v) => !v)}
+              disabled={!world}
+              aria-expanded={layerMenuOpen}
+              title="Choose what the map shows"
+            >
+              <Layers size={13} />
+              <span>{LAYER_LABELS[layer]}</span>
+              <ChevronDown size={12} />
+            </button>
+            {layerMenuOpen && (
+              <div className="hud-layer-menu">
+                {LAYER_GROUPS.map((group) => (
+                  <div key={group.title} className="hud-layer-group">
+                    <span className="micro-label">{group.title}</span>
+                    {group.layers.map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        className={`hud-layer-item ${layer === opt.id ? "active" : ""}`}
+                        aria-pressed={layer === opt.id}
+                        onClick={() => {
+                          setLayer(opt.id);
+                          setLayerMenuOpen(false);
+                        }}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
 
           <div className="hud-pill-group">
             <button
               type="button"
-              className={`hud-tab ${showCitizens ? "active-violet" : ""}`}
-              onClick={() => setShowCitizens((v) => !v)}
+              className={`hud-tab hud-build-btn ${builder.active ? "active" : ""}`}
+              onClick={() => (builder.active ? builder.close() : builder.open())}
               disabled={!world}
-              title="Toggle living citizen markers"
+              aria-pressed={builder.active}
+              title="Build and manage cities (B)"
             >
-              <Users size={12} />
-              <span>Souls</span>
+              <Hammer size={13} />
+              <span>Build</span>
             </button>
-            <button
-              type="button"
-              className={`hud-tab ${showInfra ? "active" : ""}`}
-              onClick={() => setShowInfra((v) => !v)}
-              disabled={!world}
-              title="Toggle buildings and farm plot markers"
-            >
-              <Building2 size={12} />
-              <span>Infra</span>
-            </button>
-            <button
-              type="button"
-              className={`hud-tab ${showGrid ? "active" : ""}`}
-              onClick={() => setShowGrid((v) => !v)}
-              disabled={!world}
-              title="Toggle tile gridlines"
-            >
-              <Grid3x3 size={12} />
-              <span>Grid</span>
-            </button>
-            <button
-              type="button"
-              className={`hud-tab ${showResourceNodes ? "active" : ""}`}
-              onClick={() => setShowResourceNodes((v) => !v)}
-              disabled={!world}
-              title="Toggle resource markers"
-            >
-              <Sparkles size={12} />
-              <span>Nodes</span>
-            </button>
-            <button
-              type="button"
-              className={`hud-tab ${cartoStyle === "rich" ? "active" : ""}`}
-              onClick={() => setCartoStyle((prev) => (prev === "rich" ? "classic" : "rich"))}
-              disabled={!world}
-              title="Toggle Rich Cartographic Relief vs Classic Flat Terminal View (visual only)"
-            >
-              <MapIcon size={12} />
-              <span>{cartoStyle === "rich" ? "Rich Map" : "Classic"}</span>
-            </button>
+          </div>
+
+          <div className="hud-pill-group">
+            {toggles.map(({ label, hint, icon: Icon, on, set }) => (
+              <button
+                key={label}
+                type="button"
+                className={`hud-tab hud-toggle ${on ? "active" : ""}`}
+                onClick={() => set((v) => !v)}
+                disabled={!world}
+                aria-pressed={on}
+                aria-label={label}
+                title={`${on ? "Hide" : "Show"} ${hint}`}
+              >
+                <Icon size={13} />
+                <span className="hud-toggle-label">{label}</span>
+              </button>
+            ))}
           </div>
 
           {world && (
@@ -1631,7 +1841,7 @@ export function WorldCanvas({
                     setShowSearchResults(false);
                   }
                 }}
-                placeholder="Jump: settlement, labyrinth, or x,y..."
+                placeholder="Find a place or x,y"
                 aria-label="Search map locations"
               />
               {showSearchResults && mapSearchMatches.length > 0 && (
@@ -1666,37 +1876,102 @@ export function WorldCanvas({
           )}
         </div>
 
-        <div className="hud-pill-group">
-          <button
-            type="button"
-            className="hud-icon-btn"
-            onClick={() => zoomBy(1.22)}
-            disabled={!world}
-            title="Zoom in"
-          >
-            <ZoomIn size={14} />
-          </button>
-          <span className="zoom-readout mono-value">{Math.round(camera.zoom * 100)}%</span>
-          <button
-            type="button"
-            className="hud-icon-btn"
-            onClick={() => zoomBy(0.82)}
-            disabled={!world}
-            title="Zoom out"
-          >
-            <ZoomOut size={14} />
-          </button>
-          <button
-            type="button"
-            className="hud-icon-btn"
-            onClick={() => resetCamera(viewportSize.width, viewportSize.height)}
-            disabled={!world}
-            title="Center and fit map"
-          >
-            <LocateFixed size={14} />
-          </button>
+        <div className="hud-top-group">
+          {!is3d && (
+            <div className="hud-pill-group">
+              <button
+                type="button"
+                className={`hud-tab ${cartoStyle === "rich" ? "active" : ""}`}
+                onClick={() => setCartoStyle((prev) => (prev === "rich" ? "classic" : "rich"))}
+                disabled={!world}
+                aria-pressed={cartoStyle === "rich"}
+                title="Toggle illustrated relief (visual only)"
+              >
+                <Mountain size={12} />
+                <span>Relief</span>
+              </button>
+            </div>
+          )}
+          <div className="hud-pill-group" role="group" aria-label="Map view">
+            <button
+              type="button"
+              className={`hud-tab ${is3d ? "active" : ""}`}
+              onClick={() => switchView("3d")}
+              disabled={!world || view3dFailed}
+              aria-pressed={is3d}
+              title={view3dFailed ? "3D needs WebGL, which is not available on this PC" : "3D terrain view"}
+            >
+              <Box size={12} />
+              <span>3D</span>
+            </button>
+            <button
+              type="button"
+              className={`hud-tab ${!is3d ? "active" : ""}`}
+              onClick={() => switchView("2d")}
+              disabled={!world}
+              aria-pressed={!is3d}
+              title="Flat 2D map"
+            >
+              <MapIcon size={12} />
+              <span>2D</span>
+            </button>
+          </div>
         </div>
       </div>
+
+      {world && (
+        <div className="hud-nav" role="group" aria-label="Map camera">
+          {is3d && (
+            <button
+              ref={compassRef}
+              type="button"
+              className="hud-compass"
+              onClick={() => map3dRef.current?.faceNorth()}
+              title="Face north"
+            >
+              <ImperialCompassRose />
+              <Compass size={26} className="hud-compass-fallback" />
+              <span className="hud-compass-n">N</span>
+            </button>
+          )}
+          <div className="hud-pill-group hud-nav-stack">
+            <button type="button" className="hud-icon-btn" onClick={() => zoomBy(1.3)} title="Zoom in">
+              <Plus size={15} />
+            </button>
+            <span className="zoom-readout mono-value">{is3d ? `${zoom3d.toFixed(1)}×` : `${Math.round(camera.zoom * 100)}%`}</span>
+            <button type="button" className="hud-icon-btn" onClick={() => zoomBy(1 / 1.3)} title="Zoom out">
+              <Minus size={15} />
+            </button>
+            {is3d && (
+              <>
+                <span className="hud-nav-sep" />
+                <button type="button" className="hud-icon-btn" onClick={() => map3dRef.current?.rotateBy(-Math.PI / 4)} title="Rotate left">
+                  <RotateCcw size={14} />
+                </button>
+                <button type="button" className="hud-icon-btn" onClick={() => map3dRef.current?.rotateBy(Math.PI / 4)} title="Rotate right">
+                  <RotateCw size={14} />
+                </button>
+                <button type="button" className="hud-icon-btn" onClick={() => map3dRef.current?.toggleTilt()} title="Switch between angled and top-down">
+                  <Mountain size={14} />
+                </button>
+              </>
+            )}
+            <span className="hud-nav-sep" />
+            <button
+              type="button"
+              className="hud-icon-btn"
+              onClick={() => {
+                map3dRef.current?.resetView();
+                userInteractedRef.current = false;
+                resetCamera(viewportSize.width, viewportSize.height);
+              }}
+              title="Show the whole map"
+            >
+              <LocateFixed size={14} />
+            </button>
+          </div>
+        </div>
+      )}
 
       {world && (
         <div className="hud-bottom-bar">
@@ -1704,7 +1979,7 @@ export function WorldCanvas({
             {layer === "biome" &&
               (Object.keys(BIOME_COLORS) as Array<keyof typeof BIOME_COLORS>).map((b) => (
                 <span key={b} className="legend-item">
-                  <span className="swatch" style={{ backgroundColor: BIOME_COLORS[b] }} />
+                  <span className="swatch" style={{ backgroundColor: biomeSwatches[b] }} />
                   <span>{BIOME_LABELS[b]}</span>
                 </span>
               ))}
@@ -1842,11 +2117,11 @@ export function WorldCanvas({
                 <span>T:{Math.round(hoveredTile.temperature * 100)}%</span>
               </>
             ) : (
-              <span className="muted">DRAG PAN · SCROLL ZOOM · CLICK TILE OR SOUL</span>
+              <span className="muted">{is3d ? "Drag to pan · Right-drag to rotate · Scroll to zoom" : "Drag to pan · Scroll to zoom"}</span>
             )}
           </div>
         </div>
       )}
-    </main>
+    </div>
   );
 }

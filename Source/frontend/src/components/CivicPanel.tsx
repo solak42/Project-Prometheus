@@ -51,6 +51,7 @@ interface CivicPanelProps {
   onSelectSettlement: (settlementId: string | null) => void;
   onSelectCitizenId: (citizenId: string, coords?: { x: number; y: number }) => void;
   onFocusMap: (x: number, y: number) => void;
+  onManageCity: (settlementId: string) => void;
 }
 
 type CivicSubTab = "settlements" | "polities" | "guilds" | "conflicts";
@@ -108,6 +109,7 @@ export function CivicPanel({
   onSelectSettlement,
   onSelectCitizenId,
   onFocusMap,
+  onManageCity,
 }: CivicPanelProps) {
   const [subTab, setSubTab] = useState<CivicSubTab>("settlements");
   const [showRuins, setShowRuins] = useState(true);
@@ -152,7 +154,8 @@ export function CivicPanel({
     return () => {
       alive = false;
     };
-  }, [selectedSettlementId, tick]);
+    // The settlement list changes with every order, so a paused city still shows its latest state.
+  }, [selectedSettlementId, tick, settlements]);
 
   const activePolities = useMemo(
     () => polities.filter((p) => p.status === "active").sort((a, b) => b.total_population - a.total_population),
@@ -245,6 +248,7 @@ export function CivicPanel({
               loading={loadingDetail}
               onBack={() => onSelectSettlement(null)}
               onFocusMap={onFocusMap}
+              onManageCity={onManageCity}
               onSelectCitizenId={onSelectCitizenId}
             />
           ) : (
@@ -621,6 +625,7 @@ function SettlementInspectorView({
   loading,
   onBack,
   onFocusMap,
+  onManageCity,
   onSelectCitizenId,
 }: {
   detail: SettlementDetailResponse;
@@ -628,6 +633,7 @@ function SettlementInspectorView({
   loading: boolean;
   onBack: () => void;
   onFocusMap: (x: number, y: number) => void;
+  onManageCity: (settlementId: string) => void;
   onSelectCitizenId: (citizenId: string, coords?: { x: number; y: number }) => void;
 }) {
   const { settlement: s, buildings, farms, residents, guilds, polity } = detail;
@@ -665,6 +671,12 @@ function SettlementInspectorView({
             Locate ({s.x}, {s.y})
           </span>
         </button>
+        {s.status !== "abandoned" && (
+          <button type="button" className="btn btn-xs btn-gold" onClick={() => onManageCity(s.id)}>
+            <Hammer size={11} />
+            <span>Build &amp; manage</span>
+          </button>
+        )}
         {loading && <span className="muted mono-value" style={{ fontSize: 10 }}>syncing...</span>}
       </div>
 

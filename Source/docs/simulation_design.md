@@ -197,3 +197,13 @@ Each tile's primary resource (`resource_type`) and yield (`resource_amount`, int
   - On worlds larger than `4,096` tiles, smooth sinusoidal climate updates run every 5 ticks (and on season boundaries) and renewable tile regeneration staggers across 5 deterministic deterministic tile stripes per tick, maintaining exact determinism without artificial population caps or citizen deletion.
 - **Visual-Only Cartographic Relief**: Switching between `Rich Map` (coastal bathymetry, elevation hillshading, micro-geography, perimeter territory borders, styled trade roads) and `Classic` is strictly client-side rendering and never modifies any authoritative tile, citizen, or `simulation_hash`.
 - **World Snapshot Archives vs. Deterministic Seed Replays**: Portable `.promworld.zip` archives are **complete state snapshots** preserving exact citizens, bloodlines, settlements, artifacts, provenance, chronicles, and events at the exported tick. A **deterministic seed replay** instead regenerates a planet from Tick 0 using its original seed, size, theme, and initial founder settings. Both are clearly distinguished in the manifest (`archive_type = "world_snapshot"`, `replay_note`) and UI.
+
+---
+
+## Version 1.1 Simulation Design Notes — Player City Building
+
+- **Same rules for player and residents**: ordered buildings use the registry costs, suitable terrain and resident labour. Materials are paid when the foundation is laid. Cancelling a site returns everything; demolishing a finished building returns half; free buildings return nothing.
+- **Reach**: cities build within 4 tiles (Encampment, Hamlet), 5 (Village), 6 (Town) or 7 (City) of the centre, with at most 8 open sites.
+- **Jobs**: assigned villagers prefer their job, but hunger, thirst and exhaustion still come first. Unassigned villagers decide for themselves.
+- **Ranks**: `SettlementSystem.tier_gaps` is the single source for the seasonal review and the goal shown to the player.
+- **Parity**: with no city orders, simulation hashes match the previous version tick for tick.

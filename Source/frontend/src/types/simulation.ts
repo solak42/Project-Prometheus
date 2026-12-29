@@ -133,7 +133,16 @@ export type InterventionType =
   | "resource_grant"
   | "add_citizens"
   | "found_settlement"
-  | "build_road";
+  | "build_road"
+  | "place_building"
+  | "demolish_building"
+  | "repair_building"
+  | "prioritize_building"
+  | "assign_workers"
+  | "recruit_settlers"
+  | "rename_settlement"
+  | "set_auto_build";
+export type CityJob = "build" | "food" | "timber" | "stone" | "clay" | "ore";
 export type ChronicleScopeType = "era" | "recent_decade" | "citizen" | "bloodline" | "settlement";
 export type ChronicleStyleType = "archival_telemetry" | "chronicler_annals" | "biographical_dossier";
 export type NarratorModeType = "deterministic" | "ollama_readonly";
@@ -751,6 +760,33 @@ export interface BuildingData {
   condition: number;
   built_tick: number | null;
   owner_citizen_id?: string | null;
+  player_ordered?: boolean;
+}
+
+export interface SettlementManagement {
+  auto_build: boolean;
+  workers: Partial<Record<CityJob, number>>;
+  priority_building_id: string | null;
+}
+
+export interface BuildOption {
+  building_type: string;
+  name: string;
+  description: string;
+  cost: Record<string, number>;
+  missing: Record<string, number>;
+  blocked_reason: string | null;
+  tiles: Array<[number, number]>;
+}
+
+export interface CityBuildOptions {
+  settlement_id: string;
+  options: BuildOption[];
+  worker_count: number;
+  settler_food_cost: number;
+  repair_costs: Record<string, Record<string, number>>;
+  refunds: Record<string, Record<string, number>>;
+  rank_goal: { tier: SettlementTierType; at_risk: boolean; needs: string[] } | null;
 }
 
 export interface FarmPlotData {
@@ -809,6 +845,7 @@ export interface SettlementReserves {
 }
 
 export interface SettlementData {
+  management: SettlementManagement;
   id: string;
   world_id: string;
   name: string;
@@ -1792,6 +1829,11 @@ export interface ExecuteInterventionRequest {
   polity_name?: string | null;
   target_settlement_b_id?: string | null;
   road_type?: "dirt_road" | "stone_road" | null;
+  building_type?: string | null;
+  building_id?: string | null;
+  workers?: Partial<Record<CityJob, number>> | null;
+  auto_build?: boolean | null;
+  free?: boolean;
   confirmed: boolean;
 }
 

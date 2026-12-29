@@ -56,8 +56,8 @@ def test_event_search_civilization_analytics_and_diagnostics(tmp_path: Path) -> 
         diag = client.get("/api/system/diagnostics")
         assert diag.status_code == 200
         dd = diag.json()
-        assert dd["version"] == "1.0.1"
-        assert dd["milestone"] == "System Awakening"
+        assert dd["version"] == "1.1.0-dev"
+        assert dd["milestone"] == "Sovereign Worlds — Imperial Edition"
         assert dd["host_binding"] == "127.0.0.1:8000"
         assert dd["offline_ready"] is True
         assert dd["db_integrity_ok"] is True

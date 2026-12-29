@@ -272,3 +272,20 @@ CREATE TABLE IF NOT EXISTS world_events (
 ### New v1.0 REST Endpoints & Frontend Components
 - **REST (`routes.py`)**: `GET /api/worlds/active/tiles-packed`, `/events/search`, `/analytics`; `GET /api/worlds/compare`; `PATCH /api/worlds/{id}/rename`; `POST /api/worlds/{id}/clone`; `GET/POST /api/worlds/{id}/checkpoints`; `POST /api/worlds/{id}/checkpoints/{cid}/rollback`; `GET /api/worlds/{id}/export-archive`; `POST /api/worlds/import-archive`; `GET/POST /api/system/backups`; `POST /api/system/backups/{filename}/verify`; `GET /api/system/diagnostics`.
 - **Frontend**: Chunked `64×64`-tile `WorldCanvas.tsx` with `Rich Map` / `Classic` toggle, 3-tier zoom LOD, floating Map Search/Jump bar, and non-passive wheel listener (`KI-015` resolved); `ObservatoryModal.tsx` (SVG charts, global SQLite event search, offline `.md`/`.html`/`.json` exports); `WorldManagerModal.tsx`; `DiagnosticsModal.tsx`; World Scale selector with `256×256` confirmation in `WorldControlDock.tsx`.
+
+## v1.1 — 3D World Map
+
+- `WorldCanvas.tsx` owns map state (layer, toggles, search, HUD) and renders either the 2D canvas or the lazily loaded `WorldMap3D.tsx`.
+- `src/map3d/terrain.ts`: pure, unit-tested math (height field, tile picking by ray-marching, deterministic scenery placement). No three.js or DOM.
+- `src/map3d/colors.ts`: tile colours; data layers reuse the 2D ramps so both views share one legend.
+- `src/map3d/overlay.ts`: paints territory, farms, roads, trade routes, zones and grid onto a canvas draped over the terrain.
+- `src/map3d/WorldScene.ts`: three.js scene. Geometry is rebuilt only when elevation changes; seasonal updates refresh one small texture; people, trees and buildings are instanced. Frames are capped when idle to leave CPU for the simulation.
+- Strictly visual: scenery placement uses a coordinate hash, never the simulation RNG, and nothing is written back.
+
+## v1.1 — Player City Building
+
+- `simulation/city_management.py` holds every rule (reach, terrain, cost, limits, refunds, jobs). `build_options` and the actions share the same checks, so the menu and the outcome cannot disagree.
+- Orders use the existing audited route, `POST /api/worlds/{id}/interventions`, with eight more types: `place_building`, `demolish_building`, `repair_building`, `prioritize_building`, `assign_workers`, `recruit_settlers`, `rename_settlement`, `set_auto_build`. The route is async, so an order runs between ticks and never during one.
+- `GET /api/worlds/active/settlements/{id}/build-options?free=` returns allowed buildings, valid tiles, costs, refunds and the rank goal.
+- Schema v12 adds `settlements.management_json`, `buildings.player_ordered` and `buildings.materials_paid_json`.
+- Frontend: `src/city/useCityBuilder.ts` (selection, hotkeys, orders), `CityCommandPanel.tsx` (deck), `map3d/buildingModels.ts` (models). It displays server decisions and holds no rules of its own.

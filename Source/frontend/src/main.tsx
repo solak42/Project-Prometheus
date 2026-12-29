@@ -4,6 +4,8 @@ import App from "./App";
 import "./design/themes.css";
 import "./styles/terminal.css";
 import "./design/imperial.css";
+import "./design/map.css";
+import "./design/city.css";
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

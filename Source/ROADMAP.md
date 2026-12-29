@@ -74,3 +74,8 @@ Project Prometheus is developed incrementally in versioned milestones. Each mile
 - **World Management, Checkpoints, Backups, Comparisons & `.promworld.zip` Archives**: Atomic rename & FK-verified cloning (fresh unique `world_id`), named manual checkpoints with automatic pre-rollback backups, backup integrity manager, side-by-side timeline comparison, and SHA-256/schema/integrity/zip-slip-validated portable world snapshot archives.
 - **Historical Observatory & Offline Exports**: Multi-series SVG Population & Climate charts, full SQLite event archive search, civilization analytics, and 100% offline `.md`/`.html`/`.json` report exports.
 - **Standalone Windows Desktop Experience**: FastAPI serving pre-built `frontend/dist` directly on `http://127.0.0.1:8000` via `launcher.py` + `START_PROMETHEUS.bat` with zero runtime Node.js/AI/internet dependency, safe port-conflict handling, graceful autosave shutdown, and System Diagnostics.
+
+## V1.1 Sovereign Worlds *(In Development, `v1.1.0-dev`)*
+- **3D World Map** and a rebalanced map workspace.
+- **Player City Building**: found and manage cities, place buildings, assign villagers, and grow through the city ranks.
+- Not yet included: walls, towers and player-commanded armies.

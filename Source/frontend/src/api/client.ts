@@ -11,6 +11,7 @@ import type {
   ChronicleStatus,
   ChronicleSummary,
   CitizenData,
+  CityBuildOptions,
   CitizenDetailResponse,
   CivilizationAnalyticsResponse,
   ClockState,
@@ -281,6 +282,12 @@ export const api = {
   getSettlementDetail(settlementId: string): Promise<SettlementDetailResponse> {
     return requestJson<SettlementDetailResponse>(
       `/api/worlds/active/settlements/${encodeURIComponent(settlementId)}`
+    );
+  },
+
+  getCityBuildOptions(settlementId: string, free: boolean): Promise<CityBuildOptions> {
+    return requestJson<CityBuildOptions>(
+      `/api/worlds/active/settlements/${encodeURIComponent(settlementId)}/build-options?free=${free}`
     );
   },
 

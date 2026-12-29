@@ -110,7 +110,7 @@ export const DEFAULT_LAYOUT: LayoutPreferences = {
   rightWidth: 356,
   rightCollapsed: false,
   telemetryOpen: false,
-  notifHeight: 160,
+  notifHeight: 168,
   notifCollapsed: false,
   fullscreenMap: false,
   compactMode: false,

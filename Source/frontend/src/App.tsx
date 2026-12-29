@@ -3,10 +3,10 @@ import { api, connectSimulationSocket, unpackTiles } from "./api/client";
 import { AwakeningModal } from "./components/AwakeningModal";
 import { BottomStatusBar } from "./components/BottomStatusBar";
 import { ChronicleModal } from "./components/ChronicleModal";
+import { CityCommandPanel } from "./components/CityCommandPanel";
 import { ConfirmDialog } from "./components/ConfirmDialog";
 import { DiagnosticsModal } from "./components/DiagnosticsModal";
 import { FantasyMusicPlayer } from "./components/FantasyMusicPlayer";
-import { ImperialCompassRose } from "./components/ui/ImperialFrames";
 import { FamilyTreeModal } from "./components/FamilyTreeModal";
 import { HallOfLegendsModal } from "./components/HallOfLegendsModal";
 import { InspectorPanel, type RightTab } from "./components/InspectorPanel";
@@ -20,6 +20,7 @@ import { SystemSettingsModal } from "./components/ui/SystemPrimitives";
 import { WorldCanvas } from "./components/WorldCanvas";
 import { WorldGenesisModal } from "./components/WorldGenesisModal";
 import { WorldManagerModal } from "./components/WorldManagerModal";
+import { useCityBuilder } from "./city/useCityBuilder";
 import {
   DEFAULT_LAYOUT,
   applyPreferencesToDocument,
@@ -308,7 +309,7 @@ export function App() {
   const [selectedCitizenDetail, setSelectedCitizenDetail] = useState<CitizenDetailResponse | null>(null);
   const [followingCitizenId, setFollowingCitizenId] = useState<string | null>(null);
   const [followingFamilyId, setFollowingFamilyId] = useState<string | null>(null);
-  const [focusRequest, setFocusRequest] = useState<{ x: number; y: number; nonce: number } | null>(null);
+  const [focusRequest, setFocusRequest] = useState<{ x: number; y: number; nonce: number; close?: boolean } | null>(null);
 
   const [awakenOpen, setAwakenOpen] = useState(false);
   const [chronicleOpen, setChronicleOpen] = useState(false);
@@ -339,6 +340,7 @@ export function App() {
     threat: -1,
   });
   const wasDisconnectedRef = useRef(false);
+  const activeWorldIdRef = useRef<string | null>(null);
   const selectedCitizenIdRef = useRef<string | null>(null);
   const followingCitizenIdRef = useRef<string | null>(null);
   const followingFamilyIdRef = useRef<string | null>(null);
@@ -416,6 +418,7 @@ export function App() {
   const applyFullState = useCallback(
     (state: WorldFullState | null) => {
       if (!state) {
+        activeWorldIdRef.current = null;
         setActiveWorld(null);
         setTiles([]);
         setMarkers([]);
@@ -464,6 +467,9 @@ export function App() {
       }
 
       revisionsRef.current = { civic: -1, economy: -1, history: -1, events: -1, threat: -1 };
+      // Reloading the same world (after an intervention, say) keeps what the player was looking at.
+      const sameWorld = activeWorldIdRef.current === state.world.id;
+      activeWorldIdRef.current = state.world.id;
       setActiveWorld(state.world);
       setTiles(state.tiles);
       const liveMarkers: CompactMarker[] = (state.citizens ?? [])
@@ -510,7 +516,7 @@ export function App() {
       setRoads(state.roads ?? []);
       setConflicts(state.conflicts ?? []);
       setCaravans(state.caravans ?? []);
-      setSelectedSettlementId(null);
+      setSelectedSettlementId((id) => (sameWorld && state.settlements?.some((s) => s.id === id) ? id : null));
       setEvents(state.events);
       setNotifications(state.notifications ?? []);
       setClock(state.clock);
@@ -521,6 +527,11 @@ export function App() {
       setChronicle(state.chronicle ?? INITIAL_CHRONICLE);
       lastFrameSyncTickRef.current = state.clock.tick;
 
+      const kept = sameWorld ? selectedCitizenIdRef.current : null;
+      if (sameWorld && (!kept || state.citizens?.some((c) => c.id === kept))) {
+        if (kept) void loadCitizenDetail(kept);
+        return;
+      }
       const cx = Math.floor(state.world.width / 2);
       const cy = Math.floor(state.world.height / 2);
       setSelectedCoord({ x: cx, y: cy });
@@ -988,6 +999,37 @@ export function App() {
     await refreshArchive();
   }, [applyFullState, refreshArchive]);
 
+  const anyModalOpen =
+    settingsOpen ||
+    genesisOpen ||
+    diagnosticsOpen ||
+    worldMgrOpen ||
+    observatoryOpen ||
+    observerOpen ||
+    narratorOpen ||
+    hallOpen ||
+    familyTreeOpen ||
+    chronicleOpen ||
+    awakenOpen ||
+    deleteTarget !== null;
+
+  const focusMap = useCallback((x: number, y: number) => setFocusRequest({ x, y, nonce: Date.now() }), []);
+  const focusCity = useCallback((x: number, y: number) => setFocusRequest({ x, y, nonce: Date.now(), close: true }), []);
+  const builder = useCityBuilder({
+    world: activeWorld,
+    tiles,
+    settlements,
+    buildings,
+    selectedSettlementId,
+    suspended: anyModalOpen,
+    onSelectSettlement: handleSelectSettlementFromMap,
+    onFocusMap: focusCity,
+    sync: syncCompactFrame,
+    reloadWorld: handleObserverStateMutated,
+    toast: showToast,
+  });
+  const { open: openBuilder } = builder;
+
   // Global keyboard shortcuts (ignored when typing in inputs/textareas/selects)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -1011,19 +1053,6 @@ export function App() {
         else if (layout.fullscreenMap) updateLayout({ fullscreenMap: false });
         return;
       }
-      const anyModalOpen =
-        settingsOpen ||
-        genesisOpen ||
-        diagnosticsOpen ||
-        worldMgrOpen ||
-        observatoryOpen ||
-        observerOpen ||
-        narratorOpen ||
-        hallOpen ||
-        familyTreeOpen ||
-        chronicleOpen ||
-        awakenOpen ||
-        deleteTarget !== null;
       if (anyModalOpen) return;
 
       if (e.code === "Space" && activeWorld && !busy && !chronicle.active) {
@@ -1032,6 +1061,9 @@ export function App() {
       } else if (e.key === "." && activeWorld && !busy && !chronicle.active) {
         e.preventDefault();
         void handleStep();
+      } else if ((e.key === "b" || e.key === "B") && activeWorld && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        e.preventDefault();
+        openBuilder();
       } else if (e.key === "f" || e.key === "F") {
         if (!e.ctrlKey && !e.metaKey && !e.altKey) {
           e.preventDefault();
@@ -1062,11 +1094,12 @@ export function App() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [
     activeWorld,
+    anyModalOpen,
     awakenOpen,
     busy,
     chronicle.active,
     chronicleOpen,
-    deleteTarget,
+    openBuilder,
     diagnosticsOpen,
     familyTreeOpen,
     genesisOpen,
@@ -1172,9 +1205,6 @@ export function App() {
 
         <main className="v101-center-stage">
           <div className="v101-map-pane">
-            <div className="imperial-map-ornaments" aria-hidden="true">
-              <ImperialCompassRose />
-            </div>
             <WorldCanvas
               world={activeWorld}
               tiles={tiles}
@@ -1202,6 +1232,7 @@ export function App() {
               selectedSettlementId={selectedSettlementId}
               followingCitizenId={followingCitizenId}
               focusRequest={focusRequest}
+              builder={builder}
               onSelectTile={handleSelectTile}
               onSelectCitizenId={handleSelectCitizenId}
               onSelectSettlementId={handleSelectSettlementFromMap}
@@ -1209,7 +1240,16 @@ export function App() {
             />
           </div>
 
-          {!layout.fullscreenMap && (
+          {builder.active && (
+            <CityCommandPanel
+              builder={builder}
+              running={clock.running}
+              onToggleRun={() => void handleToggleRun()}
+              onSelectSettlement={handleSelectSettlementFromMap}
+              onFocusMap={focusCity}
+            />
+          )}
+          {!layout.fullscreenMap && !builder.active && (
             <div className="v11-bottom-dock">
               <div className="v11-bottom-chronicle">
                 <NotificationCenter
@@ -1323,7 +1363,8 @@ export function App() {
                 onSelectSettlementId={setSelectedSettlementId}
                 onToggleFollow={handleToggleFollow}
                 onToggleFollowBloodline={handleToggleFollowBloodline}
-                onFocusMap={(x, y) => setFocusRequest({ x, y, nonce: Date.now() })}
+                onFocusMap={focusMap}
+                onManageCity={openBuilder}
                 onOpenFamilyTree={handleOpenFamilyTree}
                 onInitializeEcosystems={handleInitializeEcosystems}
               />

@@ -37,6 +37,7 @@ from app.simulation.agriculture import (
     withdraw_resource,
 )
 from app.simulation.bloodlines import BloodlinesSystem, compute_life_stage
+from app.simulation.city_management import assign_jobs
 from app.simulation.climate import clamp01
 from app.simulation.combat import CombatSystem
 from app.simulation.crafting import CraftingSystem
@@ -832,6 +833,48 @@ class CitizenSystem:
     def _forget_coord(self, citizen: CitizenData, x: int, y: int, kind: str) -> None:
         citizen.memory = [m for m in citizen.memory if not (m.x == x and m.y == y and m.kind == kind)]
 
+    def _apply_job(
+        self,
+        job: str,
+        scores: Dict[CitizenActionType, float],
+        citizen: CitizenData,
+        home_sett,
+        tiles: List[TileData],
+        mat_space: int,
+        here_food: bool,
+        target_food: Optional[Tuple[int, int]],
+        carry_cap: int,
+        active_site,
+    ) -> None:
+        """Raise the utility of the player's assigned work above leisure. Bags are emptied at home when full."""
+        order = 1.5
+        inv = citizen.inventory
+        if job == "build":
+            if active_site is not None:
+                scores["build"] = order
+        elif job == "food":
+            res = home_sett.reserves
+            if res.food + res.preserved_food >= res.food_capacity:
+                return
+            if "farm_work" in scores:
+                scores["farm_work"] = order
+            elif inv.get("food", 0) >= max(5, carry_cap - 1):
+                scores["deposit_reserves"] = order
+            elif here_food:
+                scores["gather_food"] = order
+            elif target_food is not None:
+                scores["move"] = order
+        elif mat_space > 0:
+            if inv.get(job, 0) >= 5:
+                scores["deposit_reserves"] = order
+            elif (
+                self._find_local_material(tiles, citizen.x, citizen.y, job) is not None
+                or self.settlements.get_known_deposit(home_sett, tiles, job) is not None
+            ):
+                scores["gather_" + job] = order  # type: ignore[index]
+            elif inv.get(job, 0) > 0:
+                scores["deposit_reserves"] = order
+
     def _find_local_material(
         self, tiles: List[TileData], x: int, y: int, mat_name: str
     ) -> Optional[TileData]:
@@ -1001,6 +1044,9 @@ class CitizenSystem:
                     dependents_by_parent.setdefault(c.mother_id, []).append(c)
                 if c.father_id:
                     dependents_by_parent.setdefault(c.father_id, []).append(c)
+
+        # Work the player has assigned (empty unless a city is player-directed)
+        jobs = assign_jobs(self.settlements) if self.settlements is not None else {}
 
         living_before = len(living_citizens)
         emergency_count = 0
@@ -1348,8 +1394,7 @@ class CitizenSystem:
                 and citizen.needs.hunger > 0.42
                 and citizen.needs.thirst > 0.42
             ):
-                sett_blds = self.settlements.buildings_by_settlement.get(home_sett.id, ())
-                active_site = next((b for b in sett_blds if b.status == "under_construction"), None)
+                active_site = self.settlements.next_construction_site(home_sett)
                 worn_building = self.settlements.select_best_maintenance_target(home_sett, condition_threshold=0.72)
                 sett_farms = self.settlements.farms_by_settlement.get(home_sett.id, ())
                 active_farm = next((f for f in sett_farms if f.crop_state == "ready"), None)
@@ -1541,6 +1586,16 @@ class CitizenSystem:
                     and (tick + cid_int) % 3 == 0
                 ):
                     scores["guild_work"] = 0.44 + citizen.traits.sociability * 0.20 + citizen.traits.diligence * 0.16
+
+                # Player orders outrank personal habits, but never hunger, thirst, exhaustion or injury.
+                job = jobs.get(citizen.id)
+                if active_site is not None and active_site.player_ordered and not home_sett.management.workers:
+                    if "build" in scores:
+                        scores["build"] += 0.25
+                if job is not None and citizen.needs.hunger > 0.5 and citizen.needs.thirst > 0.5 and stamina_ratio > 0.3:
+                    self._apply_job(
+                        job, scores, citizen, home_sett, tiles, mat_space, here_food, target_food, carry_cap, active_site
+                    )
 
             # Even unsettled citizens near timber can collect small timber if carrying none (helps organic encampment founding!)
             elif (

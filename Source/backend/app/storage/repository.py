@@ -63,6 +63,7 @@ from app.models.schemas import (
     SettlementData,
     SettlementHistoryEntry,
     SettlementKnowledgeEntry,
+    SettlementManagement,
     SettlementReserves,
     SettlementTechRecord,
     SkillEntry,
@@ -1417,6 +1418,7 @@ class WorldRepository:
                         recent_history=[
                             SettlementHistoryEntry(**h) for h in json.loads(r["recent_history_json"])
                         ],
+                        management=SettlementManagement(**json.loads(r["management_json"] or "{}")),
                     )
                     for r in s_rows
                 ]
@@ -1438,6 +1440,8 @@ class WorldRepository:
                         condition=r["condition"],
                         built_tick=r["built_tick"],
                         owner_citizen_id=r["owner_citizen_id"] if "owner_citizen_id" in r.keys() else None,
+                        player_ordered=bool(r["player_ordered"]),
+                        materials_paid=json.loads(r["materials_paid_json"]) if r["materials_paid_json"] else None,
                     )
                     for r in b_rows
                 ]
@@ -2354,7 +2358,8 @@ class WorldRepository:
                                 mana_crystal_charge, mana_crystal_capacity, spell_archive_json,
                                 discovered_tech_ids_json, active_rime_until_tick,
                                 active_kiln_until_tick, active_irrigation_until_tick,
-                                leadership_history_json, knowledge_archive_json, recent_history_json
+                                leadership_history_json, knowledge_archive_json, recent_history_json,
+                                management_json
                             ) VALUES (
                                 ?, ?, ?, ?, ?, ?, ?, ?,
                                 ?, ?, ?, ?,
@@ -2367,7 +2372,8 @@ class WorldRepository:
                                 ?, ?, ?,
                                 ?, ?,
                                 ?, ?,
-                                ?, ?, ?
+                                ?, ?, ?,
+                                ?
                             );
                             """,
                             [
@@ -2414,6 +2420,7 @@ class WorldRepository:
                                     json.dumps([e.model_dump() for e in s.leadership_history]),
                                     json.dumps([k.model_dump() for k in s.knowledge_archive]),
                                     json.dumps([h.model_dump() for h in s.recent_history]),
+                                    s.management.model_dump_json(),
                                 )
                                 for s in settlements
                             ],
@@ -2425,8 +2432,8 @@ class WorldRepository:
                             INSERT OR REPLACE INTO buildings (
                                 world_id, id, settlement_id, building_type, name, x, y,
                                 status, work_progress, work_required, condition, built_tick,
-                                owner_citizen_id
-                            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+                                owner_citizen_id, player_ordered, materials_paid_json
+                            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
                             """,
                             [
                                 (
@@ -2443,6 +2450,8 @@ class WorldRepository:
                                     b.condition,
                                     b.built_tick,
                                     b.owner_citizen_id,
+                                    1 if b.player_ordered else 0,
+                                    json.dumps(b.materials_paid) if b.materials_paid is not None else None,
                                 )
                                 for b in buildings
                             ],

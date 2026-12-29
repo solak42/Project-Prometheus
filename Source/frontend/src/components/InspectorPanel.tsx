@@ -97,6 +97,7 @@ interface InspectorPanelProps {
   onToggleFollow: (citizenId: string) => void;
   onToggleFollowBloodline?: (familyId: string) => void;
   onFocusMap: (x: number, y: number) => void;
+  onManageCity: (settlementId: string) => void;
   onOpenFamilyTree: (citizenId: string) => void;
   onInitializeEcosystems: (worldId: string) => void;
 }
@@ -140,6 +141,7 @@ export function InspectorPanel({
   onToggleFollow,
   onToggleFollowBloodline,
   onFocusMap,
+  onManageCity,
   onOpenFamilyTree,
   onInitializeEcosystems,
 }: InspectorPanelProps) {
@@ -255,6 +257,7 @@ export function InspectorPanel({
               onSelectSettlement={onSelectSettlementId}
               onSelectCitizenId={onSelectCitizenId}
               onFocusMap={onFocusMap}
+              onManageCity={onManageCity}
             />
           </div>
         </section>

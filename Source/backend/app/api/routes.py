@@ -37,6 +37,7 @@ from app.models.schemas import (
     EconomySummary,
     EnableOtherworldRequest,
     EventSearchResponse,
+    CityBuildOptions,
     ExecuteInterventionRequest,
     FamilyTreeResponse,
     GenerateChronicleRequest,
@@ -243,6 +244,14 @@ def get_settlement_detail(settlement_id: str, request: Request) -> SettlementDet
             detail=f"Settlement '{settlement_id}' was not found in the active world.",
         )
     return detail
+
+
+@router.get("/worlds/active/settlements/{settlement_id}/build-options", response_model=CityBuildOptions)
+async def get_city_build_options(settlement_id: str, request: Request, free: bool = False) -> CityBuildOptions:
+    options = _engine(request).get_city_build_options(settlement_id, free)
+    if options is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="That city no longer exists.")
+    return options
 
 
 @router.get("/worlds/active/polities", response_model=List[PolityData])
@@ -588,7 +597,8 @@ def get_active_interventions(
 
 
 @router.post("/worlds/{world_id}/interventions", response_model=ObserverInterventionData)
-def execute_world_intervention(
+async def execute_world_intervention(  # async: runs between ticks, never during one
+   
     world_id: str, payload: ExecuteInterventionRequest, request: Request
 ) -> ObserverInterventionData:
     try:

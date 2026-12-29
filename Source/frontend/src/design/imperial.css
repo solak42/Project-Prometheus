@@ -90,10 +90,6 @@
   align-items: center;
   justify-content: center;
 }
-.imperial-map-ornaments {
-  display: none;
-  pointer-events: none;
-}
 .imperial-banner-badge {
   display: inline-flex;
   align-items: center;
@@ -354,22 +350,8 @@
   box-shadow: inset 0 0 26px rgba(0, 0, 0, 0.76);
 }
 
-[data-theme="imperial_edition"] .imperial-map-ornaments {
-  display: block;
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  z-index: 14;
-}
-
 [data-theme="imperial_edition"] .imperial-compass-img {
-  position: absolute;
-  right: 12px;
-  bottom: 42px;
-  width: 82px;
-  height: 74px;
   object-fit: contain;
-  opacity: 0.92;
   filter: drop-shadow(0 4px 12px rgba(0, 0, 0, 0.8));
   pointer-events: none;
 }

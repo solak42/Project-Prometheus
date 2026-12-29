@@ -24,6 +24,8 @@ Version 1.0 transforms Project Prometheus into a polished, scalable, standalone 
 - **Large-World Performance & Compact Packed Tiles (`/api/worlds/active/tiles-packed`)**:
   - Columnar quantized tile payloads cut network transfer by **10×–15×** (`64×64`: `183 KB` vs `2.7 MB`; `128×128`: `739 KB` vs `8.5 MB`; `256×256`: `2.9 MB` vs `30.2 MB`).
   - Live Windows RSS memory (`memory_mb`), world dimensions, and measured recommended max playback speed telemetry.
+- **3D World Map (`WorldMap3D.tsx`, `src/map3d/`)**: Default map view with terrain, water, forests, settlements and souls. Drag to pan, right-drag to rotate, scroll to zoom; switch to the 2D map with the `3D / 2D` buttons. Runs fully offline.
+- **City Building**: Press `B` or **Build** on the map (turn it on once per world). Pick a building or press its key, then click a green tile; `Shift` places several, right-click cancels. Assign villagers, add more for food, and repair or demolish by clicking a building. **Free build** skips costs and labour.
 - **Chunked Cartographic Canvas & Zoom LOD (`WorldCanvas.tsx`)**:
   - `64×64`-tile chunked offscreen buffers with viewport frustum culling (`1` chunk for `64×64`, `4` for `128×128`, `16` for `256×256`).
   - Purely visual **`Rich Map` / `Classic`** cartographic toggle (`Rich` default, zero simulation mutation) featuring coastal bathymetry & shoreline shelves, directional elevation hillshading, deterministic micro-geography textures, styled trade roads, clean outer-perimeter territory borders, 3-tier zoom-dependent LOD, a floating **Jump / Search** HUD (settlements, Labyrinth, active disasters, `x,y` coordinates), and a native non-passive wheel listener (resolving `KI-015`).

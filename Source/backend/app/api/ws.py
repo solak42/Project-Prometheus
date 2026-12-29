@@ -3,12 +3,28 @@
 from __future__ import annotations
 
 import asyncio
+import json
+from typing import Any, Dict
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
 from app.simulation.engine import SimulationEngine
 
 ws_router = APIRouter()
+
+
+async def _send_or_disconnect(websocket: WebSocket, message: Dict[str, Any]) -> None:
+    """Send a telemetry frame, raising WebSocketDisconnect if the socket is already closed.
+
+    When a client misses a keepalive ping (frozen window, PC asleep), uvicorn closes the socket
+    itself and rejects further sends with RuntimeError before the app receives a disconnect event.
+    """
+    # Serialize outside the try so a genuine payload error is never mistaken for a disconnect.
+    text = json.dumps(message, separators=(",", ":"), ensure_ascii=False)
+    try:
+        await websocket.send_text(text)
+    except RuntimeError as exc:
+        raise WebSocketDisconnect(code=1006) from exc
 
 
 @ws_router.websocket("/ws/simulation")
@@ -52,7 +68,7 @@ async def simulation_stream(websocket: WebSocket) -> None:
                 break
             if queue_task in done:
                 message = queue_task.result()
-                await websocket.send_json(message)
+                await _send_or_disconnect(websocket, message)
     except WebSocketDisconnect:
         pass
     finally:

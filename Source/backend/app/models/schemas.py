@@ -134,6 +134,15 @@ InterventionType = Literal[
     "add_citizens",
     "found_settlement",
     "build_road",
+    # v1.1 player-directed city building
+    "place_building",
+    "demolish_building",
+    "repair_building",
+    "prioritize_building",
+    "assign_workers",
+    "recruit_settlers",
+    "rename_settlement",
+    "set_auto_build",
 ]
 ChronicleScopeType = Literal["era", "recent_decade", "citizen", "bloodline", "settlement"]
 ChronicleStyleType = Literal["archival_telemetry", "chronicler_annals", "biographical_dossier"]
@@ -851,6 +860,9 @@ class BuildingData(BaseModel):
     condition: float = 1.0
     built_tick: Optional[int] = None
     owner_citizen_id: Optional[str] = None
+    player_ordered: bool = False
+    # None: raised before payments were recorded. {}: built for free.
+    materials_paid: Optional[Dict[str, int]] = None
 
 
 class FarmPlotData(BaseModel):
@@ -914,6 +926,18 @@ class SettlementReserves(BaseModel):
     material_capacity: int = 120
 
 
+# Jobs a player can assign, in the order the available residents fill them.
+CITY_JOBS = ("build", "food", "timber", "stone", "clay", "ore")
+
+
+class SettlementManagement(BaseModel):
+    """Player orders for a city. The defaults leave the residents entirely to themselves."""
+
+    auto_build: bool = True
+    workers: Dict[str, int] = Field(default_factory=dict)
+    priority_building_id: Optional[str] = None
+
+
 class SettlementData(BaseModel):
     id: str
     world_id: str
@@ -962,6 +986,7 @@ class SettlementData(BaseModel):
     leadership_history: List[LeadershipHistoryEntry] = Field(default_factory=list)
     knowledge_archive: List[SettlementKnowledgeEntry] = Field(default_factory=list)
     recent_history: List[SettlementHistoryEntry] = Field(default_factory=list)
+    management: SettlementManagement = Field(default_factory=SettlementManagement)
 
 
 class ItemProvenanceEntry(BaseModel):
@@ -2130,7 +2155,43 @@ class ExecuteInterventionRequest(BaseModel):
     polity_name: Optional[str] = None
     target_settlement_b_id: Optional[str] = None
     road_type: Optional[Literal["dirt_road", "stone_road"]] = None
+    # v1.1 city building
+    building_type: Optional[str] = None
+    building_id: Optional[str] = None
+    workers: Optional[Dict[str, int]] = None
+    auto_build: Optional[bool] = None
+    free: bool = False
     confirmed: bool = False
+
+
+class BuildOption(BaseModel):
+    building_type: str
+    name: str
+    description: str
+    cost: Dict[str, int] = Field(default_factory=dict)
+    missing: Dict[str, int] = Field(default_factory=dict)
+    blocked_reason: Optional[str] = None
+    tiles: List[List[int]] = Field(default_factory=list)
+
+
+class CityRankGoal(BaseModel):
+    """The rank a city is working towards, or the one it is about to lose at the next seasonal review."""
+
+    tier: SettlementTierType
+    at_risk: bool = False
+    needs: List[str] = Field(default_factory=list)
+
+
+class CityBuildOptions(BaseModel):
+    """What a city can build and where, as decided by the simulation."""
+
+    settlement_id: str
+    options: List[BuildOption] = Field(default_factory=list)
+    worker_count: int = 0
+    settler_food_cost: int = 0
+    repair_costs: Dict[str, Dict[str, int]] = Field(default_factory=dict)
+    refunds: Dict[str, Dict[str, int]] = Field(default_factory=dict)
+    rank_goal: Optional[CityRankGoal] = None
 
 
 class RoadSegmentData(BaseModel):
