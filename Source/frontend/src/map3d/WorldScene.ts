@@ -23,6 +23,7 @@ import type {
   WildlifeMarker,
 } from "../types/simulation";
 import { SETTLEMENT_TIER_COLORS } from "../utils/mapColors";
+import { DETAILED_MODELS, loadDetailedModel } from "./detailedModels";
 import { buildingGeometry, cropGeometry, landmarkGeometry, siteGeometry, tentGeometry, BUILDING_MODELS, COTTAGES, SMOKE, WALL_ARMS } from "./buildingModels";
 import { isLandscapeLayer, terrainColor } from "./colors";
 import { paintOverlay, type OverlayInput } from "./overlay";
@@ -122,6 +123,7 @@ const NEAR_VIEW = 42;
 /** Radius around the view within which trees and grass get their full detail, in tiles. */
 const DETAIL = 26;
 const MAX_SMOKE = 260;
+const BAKED_LIGHT = new THREE.Color(1.3, 1.3, 1.3);
 const PUFFS = 4;
 
 /** Fired-clay roofs carrying a hint of the tier colour, so a city reads as a place rather than a marker. */
@@ -260,6 +262,7 @@ export class WorldScene {
   private readonly sites: Swarm;
   private readonly spots: THREE.InstancedMesh;
   private readonly ghost: THREE.Mesh;
+  private readonly ghostMaterial: THREE.MeshLambertMaterial;
   private readonly ghostModels = new Map<string, THREE.BufferGeometry>();
   private tool: BuildTool | null = null;
   private readonly landmarks: Record<string, Swarm>;
@@ -295,6 +298,17 @@ export class WorldScene {
   private groundTexture: THREE.DataTexture | null = null;
   /** Everything growing on the land; `layScenery` hands the part in view to the detailed models. */
   private scenery: Array<{ near: Swarm; far: Swarm | null; item: ScatterItem; color: string }> = [];
+  /** Everything people have built. `layScenery` gives what is in view its detailed model. */
+  private placed: Array<{ key: string; at: Parameters<Swarm["add"]> }> = [];
+  /** The simple model of everything in `placed`; `detailed` uses the same names. */
+  private readonly simple: Record<string, Swarm>;
+  private readonly detailed: Record<string, Swarm> = {};
+  /** The same models for what is half built or broken open, where the insides of the walls show. */
+  private readonly opened: Record<string, Swarm> = {};
+  private readonly ghostLooks: Record<string, { geometry: THREE.BufferGeometry; material: THREE.MeshLambertMaterial }> = {};
+  private readonly asked = new Set<string>();
+  private detailOn = true;
+  private gone = false;
   private sceneryAt = { x: Infinity, z: Infinity, near: false };
   private lastMarkers: MarkerInput | null = null;
   private selectedCitizenId: string | null = null;
@@ -374,16 +388,21 @@ export class WorldScene {
     this.spots.count = 0;
     this.spots.frustumCulled = false;
     this.spots.renderOrder = 3;
-    this.ghost = new THREE.Mesh(
-      new THREE.BufferGeometry(),
-      modelMaterial(this.uniforms, { transparent: true, opacity: 0.82 })
-    );
+    this.ghostMaterial = modelMaterial(this.uniforms, { transparent: true, opacity: 0.82 });
+    this.ghost = new THREE.Mesh(new THREE.BufferGeometry(), this.ghostMaterial);
     this.ghost.visible = false;
     this.ghost.renderOrder = 4;
     this.scene.add(this.spots, this.ghost);
     this.landmarks = Object.fromEntries(
       ["encampment", "hamlet", "village", "town", "city", "ruins"].map((t) => [t, new Swarm(this.scene, landmarkGeometry(t), this.solid, true)])
     );
+    this.simple = {
+      ...this.buildings,
+      ...Object.fromEntries(Object.entries(this.wallArms).map(([t, s]) => [`arm_${t}`, s])),
+      ...Object.fromEntries(Object.entries(this.landmarks).map(([t, s]) => [`centre_${t}`, s])),
+      ...Object.fromEntries(this.cottages.map((s, i) => [`cottage_${i}`, s])),
+      tent: this.tents,
+    };
     this.crowns = new Swarm(this.scene, paint(new THREE.OctahedronGeometry(0.075).scale(1, 1.6, 1), "#FFFFFF"), new THREE.MeshBasicMaterial({ vertexColors: true }), false);
     this.crowd = new Crowd(this.scene, this.uniforms);
     this.banners = new Swarm(this.scene, bannerGeometry(), this.pawn, false);
@@ -526,6 +545,43 @@ export class WorldScene {
   // ── Data updates ─────────────────────────────────────────────────────────
 
   /** Rebuilds geometry only when the landscape itself changed (new world), not on seasonal updates. */
+  /** Reads a detailed model the first time it is wanted. Until it arrives, and if it cannot be read, the simple one stands in. */
+  private wantDetailed(key: string): void {
+    const url = DETAILED_MODELS[key];
+    if (!url || this.asked.has(key)) return;
+    this.asked.add(key);
+    loadDetailedModel(url, Math.min(8, this.renderer.capabilities.getMaxAnisotropy()))
+      .then(({ geometry, map }) => {
+        if (this.gone) {
+          geometry.dispose();
+          map.dispose();
+          return;
+        }
+        // The pictures are painted a little dark, with their own soft shadows.
+        const look = (side: THREE.Side) => modelMaterial(this.uniforms, { map, color: BAKED_LIGHT, side });
+        this.opened[key] = new Swarm(this.scene, geometry.clone(), look(THREE.DoubleSide), true);
+        this.detailed[key] = new Swarm(this.scene, geometry, look(THREE.FrontSide), true);
+        this.opened[key].end();
+        this.detailed[key].end();
+        this.ghostLooks[key] = { geometry, material: modelMaterial(this.uniforms, { map, transparent: true, opacity: 0.82 }) };
+        this.sceneryAt.x = Infinity;
+        this.dressGhost();
+        this.moveGhost(this.hoveredTile);
+        this.invalidate();
+      })
+      .catch((err) => console.warn(`The simple model stays for ${key}.`, err));
+  }
+
+  /** Detailed buildings close to the camera, or the simple ones everywhere for slower computers. */
+  setDetailed(on: boolean): void {
+    if (on === this.detailOn) return;
+    this.detailOn = on;
+    this.sceneryAt.x = Infinity;
+    this.dressGhost();
+    this.moveGhost(this.hoveredTile);
+    this.invalidate();
+  }
+
   setTerrain(tiles: TileData[], width: number, height: number, refit: boolean): void {
     const sameShape =
       this.hf !== null &&
@@ -721,28 +777,25 @@ export class WorldScene {
         .filter((h) => dry(h) && !built.has(Math.floor(h.ty) * hf.width + Math.floor(h.tx)) && (s.tier === "encampment" || roadDistance(field, h.tx, h.ty) > 0.24))
         .map((h) => ({ h, s }))
     );
-    this.tents.begin(homes.length);
-    for (const c of this.cottages) c.begin(homes.length);
+    this.placed = [];
+    const settle = (key: string, t: ScatterItem, color: string) => this.placed.push({ key, at: [...this.ground(t.tx, t.ty), t.scale, t.rot, color, t.shade] });
     for (const { h, s } of homes) {
       const seed = Math.floor(h.tx * 131) + Math.floor(h.ty * 127) * 977;
       if (s.tier === "encampment") {
-        this.place(this.tents, h, ["#D9C39A", "#C9A877", "#B99A78"][Math.floor(hash01(seed, 1) * 3)], 1);
+        settle("tent", h, ["#D9C39A", "#C9A877", "#B99A78"][Math.floor(hash01(seed, 1) * 3)]);
         continue;
       }
       // Thatch in the countryside, tall tiled houses in town.
       const grand = s.tier === "city" ? 0.75 : s.tier === "town" ? 0.55 : s.tier === "village" ? 0.25 : 0.05;
       const kind = hash01(seed, 1) < grand ? 1 : hash01(seed, 2) < 0.5 ? 0 : 2;
       const roofs = COTTAGE_ROOFS[kind];
-      this.place(this.cottages[kind], h, roofColor(s.tier, roofs[Math.floor(hash01(seed, 3) * roofs.length)]), 1);
+      settle(`cottage_${kind}`, h, roofColor(s.tier, roofs[Math.floor(hash01(seed, 3) * roofs.length)]));
       if (hash01(seed, 4) < 0.3) {
         const [x, y, z] = this.ground(h.tx, h.ty);
         smoke.push([x, y + [0.36, 0.52, 0.4][kind] * h.scale, z, hash01(seed, 6)]);
       }
     }
-    this.tents.end();
-    for (const c of this.cottages) c.end();
-    for (const swarm of [...Object.values(this.buildings), this.sites]) swarm.begin(buildings.length);
-    for (const swarm of Object.values(this.wallArms)) swarm.begin(buildings.length * 4);
+    this.sites.begin(buildings.length);
     const wallTiles = new Set(
       buildings.filter((b) => b.status !== "abandoned" && WALL_TYPES.has(b.building_type)).map((b) => b.y * hf.width + b.x)
     );
@@ -771,10 +824,10 @@ export class WorldScene {
         if (b.status === "under_construction") {
           this.sites.add(x + dx, y, z + dz, scale, rot, "#FFFFFF");
           const done = Math.min(1, b.work_progress / Math.max(1, b.work_required));
-          if (done > 0.05) model.add(x + dx, y, z + dz, scale, rot, "#EADFC8", 1, 1, 0.05 + done * model.height * 0.92);
+          if (done > 0.05) this.placed.push({ key: b.building_type, at: [x + dx, y, z + dz, scale, rot, "#EADFC8", 1, 1, 0.05 + done * model.height * 0.92] });
         } else {
           const damaged = b.status === "damaged";
-          model.add(x + dx, y, z + dz, scale, rot, damaged ? "#B5A498" : "#FFFFFF", 1, 1, damaged ? model.height * 0.72 : 0);
+          this.placed.push({ key: b.building_type, at: [x + dx, y, z + dz, scale, rot, damaged ? "#B5A498" : "#FFFFFF", 1, 1, damaged ? model.height * 0.72 : 0] });
           const vent = SMOKE[b.building_type];
           if (vent && top > 0) {
             const [c, s] = [Math.cos(rot), Math.sin(rot)];
@@ -783,7 +836,7 @@ export class WorldScene {
         }
       }
     }
-    for (const swarm of [...Object.values(this.buildings), ...Object.values(this.wallArms), this.sites]) swarm.end();
+    this.sites.end();
 
     const fires = smoke.slice(0, MAX_SMOKE);
     this.smoke.begin(fires.length * PUFFS);
@@ -811,18 +864,16 @@ export class WorldScene {
     }
     for (const c of Object.values(this.crops)) c.end();
 
-    for (const s of Object.values(this.landmarks)) s.begin(settlements.length);
     const capitals = settlements.filter((s) => s.is_capital && s.status !== "abandoned");
     this.crowns.begin(capitals.length);
     for (const s of settlements) {
       const ruined = s.status === "abandoned";
       const [x, y, z] = this.ground(s.x + 0.5, s.y + 0.5);
-      const swarm = this.landmarks[ruined ? "ruins" : s.tier] ?? this.landmarks.hamlet;
-      swarm.add(x, y, z, 1, ruined ? hash01(hashString(s.id), 5) * Math.PI : 0, ruined ? "#FFFFFF" : roofColor(s.tier, s.tier === "hamlet" ? "#CDA758" : undefined), 1);
+      const heart = ruined ? "ruins" : s.tier in this.landmarks ? s.tier : "hamlet";
+      this.placed.push({ key: `centre_${heart}`, at: [x, y, z, 1, ruined ? hash01(hashString(s.id), 5) * Math.PI : 0, ruined ? "#FFFFFF" : roofColor(s.tier, s.tier === "hamlet" ? "#CDA758" : undefined)] });
       this.solidTiles.set(s.y * hf.width + s.x, ruined ? 0.4 : (HEART[s.tier] ?? 0.4));
       if (s.is_capital && !ruined) this.crowns.add(x, y + (SKYLINE[s.tier] ?? 0.7) + 0.12, z, 1, 0, "#FFD84D");
     }
-    for (const s of Object.values(this.landmarks)) s.end();
     this.crowns.end();
 
     const sel = settlements.find((s) => s.id === selectedSettlementId);
@@ -904,11 +955,11 @@ export class WorldScene {
     if (b.building_type === "gate") {
       // A gate stands in line with the wall it closes.
       const upright = (joins[1] || joins[3]) && !(joins[0] || joins[2]);
-      model.add(x, y, z, 1, upright ? Math.PI / 2 : 0, color, 1, 1, cut);
+      this.placed.push({ key: "gate", at: [x, y, z, 1, upright ? Math.PI / 2 : 0, color, 1, 1, cut] });
       return;
     }
-    model.add(x, y, z, 1, 0, color, 1, 1, cut);
-    joins.forEach((on, i) => on && this.wallArms[b.building_type].add(x, y, z, 1, i * (Math.PI / 2), color, 1, 1, share * 0.52));
+    this.placed.push({ key: b.building_type, at: [x, y, z, 1, 0, color, 1, 1, cut] });
+    joins.forEach((on, i) => on && this.placed.push({ key: `arm_${b.building_type}`, at: [x, y, z, 1, i * (Math.PI / 2), color, 1, 1, share * 0.52] }));
   }
 
   setArmies(armies: ArmyView[], shots: TowerShot[], selectedId: string | null): void {
@@ -1104,16 +1155,25 @@ export class WorldScene {
     this.line.count = line.length;
     this.line.instanceMatrix.needsUpdate = true;
     if (this.line.instanceColor) this.line.instanceColor.needsUpdate = true;
-    if (tool?.model) {
-      let geo = this.ghostModels.get(tool.model);
-      if (!geo) {
-        geo = tool.model in BUILDING_MODELS ? buildingGeometry(tool.model) : landmarkGeometry("village");
-        this.ghostModels.set(tool.model, geo);
-      }
-      this.ghost.geometry = geo;
-    }
+    this.dressGhost();
     this.moveGhost(this.hoveredTile);
     this.invalidate();
+  }
+
+  /** Gives the preview the look the finished building will have. */
+  private dressGhost(): void {
+    const model = this.tool?.model;
+    if (!model) return;
+    const key = model in BUILDING_MODELS ? model : "centre_village";
+    if (this.detailOn) this.wantDetailed(key);
+    const look = this.detailOn ? this.ghostLooks[key] : undefined;
+    let geo = look?.geometry ?? this.ghostModels.get(model);
+    if (!geo) {
+      geo = model in BUILDING_MODELS ? buildingGeometry(model) : landmarkGeometry("village");
+      this.ghostModels.set(model, geo);
+    }
+    this.ghost.geometry = geo;
+    this.ghost.material = look?.material ?? this.ghostMaterial;
   }
 
   private moveGhost(tile: { x: number; y: number } | null): void {
@@ -1122,7 +1182,7 @@ export class WorldScene {
     (this.hoverLine.material as THREE.LineBasicMaterial).color.set(!this.tool ? "#FFFFFF" : ok ? "#6BE38A" : "#FF5A4E");
     if (!tile || !this.tool) return;
     this.ghost.position.set(...this.ground(tile.x + 0.5, tile.y + 0.5));
-    (this.ghost.material as THREE.MeshLambertMaterial).color.set(ok ? "#B9FFC9" : "#FF7A6E");
+    (this.ghost.material as THREE.MeshLambertMaterial).color.set(ok ? "#B9FFC9" : "#FF7A6E").multiplyScalar(this.ghost.material === this.ghostMaterial ? 1 : 1.9);
   }
 
   /** Continuous water motion; off for reduced-motion users, where frames render only on change. */
@@ -1450,6 +1510,22 @@ export class WorldScene {
       if (swarm) this.place(swarm, s.item, s.color, 1);
     });
     for (const s of swarms) s.end();
+
+    const models = this.placed.map(({ key, at }) => {
+      const [bx, , bz] = at;
+      if (!near || !this.detailOn || Math.hypot(bx - x, bz - z) >= DETAIL) return this.simple[key];
+      this.wantDetailed(key);
+      return (at[8] ? this.opened : this.detailed)[key] ?? this.simple[key];
+    });
+    const all = [...Object.values(this.simple), ...Object.values(this.detailed), ...Object.values(this.opened)];
+    const count = new Map<Swarm, number>(all.map((s) => [s, 0]));
+    for (const m of models) count.set(m, count.get(m)! + 1);
+    for (const s of all) s.begin(count.get(s)!);
+    this.placed.forEach(({ key, at: [bx, by, bz, scale, rot, color, shade, rise, cut = 0] }, i) => {
+      // Heights to cut at are measured on the simple model.
+      models[i].add(bx, by, bz, scale, rot, color, shade, rise, (cut * models[i].height) / this.simple[key].height);
+    });
+    for (const s of all) s.end();
     this.renderer.shadowMap.needsUpdate = true;
   }
 
@@ -1552,6 +1628,7 @@ export class WorldScene {
   };
 
   dispose(): void {
+    this.gone = true;
     cancelAnimationFrame(this.raf);
     this.controls.dispose();
     this.canvas.removeEventListener("pointerdown", this.onPointerDown);
@@ -1563,10 +1640,14 @@ export class WorldScene {
     this.scene.traverse((o) => {
       const m = o as THREE.Mesh;
       m.geometry?.dispose();
-      for (const mat of Array.isArray(m.material) ? m.material : [m.material]) mat?.dispose();
+      for (const mat of Array.isArray(m.material) ? m.material : [m.material]) {
+        (mat as THREE.MeshLambertMaterial | undefined)?.map?.dispose();
+        mat?.dispose();
+      }
     });
     this.crowd.dispose();
     for (const g of this.ghostModels.values()) g.dispose();
+    for (const { material } of [...Object.values(this.ghostLooks), { material: this.ghostMaterial }]) material.dispose();
     this.tileTexture?.dispose();
     this.groundTexture?.dispose();
     this.overlayTexture?.dispose();

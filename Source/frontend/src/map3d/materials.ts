@@ -114,18 +114,26 @@ export function modelMaterial(uniforms: SharedUniforms, options: THREE.MeshLambe
           diffuseColor.rgb *= mix(0.55, 1.0, smoothstep(0.0, 0.05, edge - vObj.y));
         }
         int surf = int(vSurf.x + 0.5);
-        diffuseColor.rgb *= surfaceTone(surf, vObj, normalize(vObjN), px);
+        #ifndef USE_MAP // Baked models carry their own.
+          diffuseColor.rgb *= surfaceTone(surf, vObj, normalize(vObjN), px);
+        #endif
         // Soft contact shade where walls meet the ground.
         diffuseColor.rgb *= mix(0.66, 1.0, smoothstep(-0.03, 0.17, vObj.y));`
       )
       .replace(
         "#include <emissivemap_fragment>",
         `#include <emissivemap_fragment>
-        if (surf == 7) totalEmissiveRadiance += vColor.rgb * 0.62;`
+        if (surf == 7) {
+          #ifdef USE_MAP
+            totalEmissiveRadiance += diffuseColor.rgb * 0.62;
+          #else
+            totalEmissiveRadiance += vColor.rgb * 0.62;
+          #endif
+        }`
       );
   };
   // three.js would otherwise share one program between both kinds.
-  mat.customProgramCacheKey = () => `model-${grows}`;
+  mat.customProgramCacheKey = () => `model-${grows}-${Boolean(options.map)}`;
   return mat;
 }
 

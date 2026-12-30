@@ -43,6 +43,10 @@ function motionAllowed(): boolean {
   return document.documentElement.getAttribute("data-decorative-anim") !== "false";
 }
 
+function detailWanted(): boolean {
+  return document.documentElement.getAttribute("data-detailed-buildings") !== "false";
+}
+
 const WorldMap3D = forwardRef<WorldMap3DHandle, WorldMap3DProps>(function WorldMap3D(props, ref) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const labelsRef = useRef<HTMLDivElement | null>(null);
@@ -69,9 +73,13 @@ const WorldMap3D = forwardRef<WorldMap3DHandle, WorldMap3DProps>(function WorldM
       return;
     }
     setScene(created);
-    created.setAnimated(motionAllowed());
-    const observer = new MutationObserver(() => created.setAnimated(motionAllowed()));
-    observer.observe(document.documentElement, { attributes: true, attributeFilter: ["data-decorative-anim"] });
+    const follow = () => {
+      created.setAnimated(motionAllowed());
+      created.setDetailed(detailWanted());
+    };
+    follow();
+    const observer = new MutationObserver(follow);
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: ["data-decorative-anim", "data-detailed-buildings"] });
     return () => {
       observer.disconnect();
       created.dispose();

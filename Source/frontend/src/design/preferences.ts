@@ -22,6 +22,7 @@ export interface UserPreferences {
   panelOpacity: number; // 0.72 .. 1.0
   reducedMotion: boolean;
   decorativeAnimations: boolean;
+  detailedBuildings: boolean; // Off for slower computers
   soundAlerts: boolean; // Disabled by default
 }
 
@@ -103,6 +104,7 @@ export const DEFAULT_PREFERENCES: UserPreferences = {
   panelOpacity: 0.96,
   reducedMotion: detectReducedMotion(),
   decorativeAnimations: true,
+  detailedBuildings: true,
   soundAlerts: false,
 };
 
@@ -203,6 +205,7 @@ export function applyPreferencesToDocument(prefs: UserPreferences): void {
     "data-decorative-anim",
     prefs.reducedMotion || !prefs.decorativeAnimations ? "false" : "true"
   );
+  root.setAttribute("data-detailed-buildings", prefs.detailedBuildings ? "true" : "false");
   root.style.setProperty("--font-scale", `${prefs.fontScale / 100}`);
   root.style.setProperty("--panel-opacity", `${prefs.panelOpacity.toFixed(2)}`);
 }

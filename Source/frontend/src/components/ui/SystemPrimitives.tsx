@@ -232,6 +232,14 @@ export function SystemSettingsModal({
               <label className="checkbox-row">
                 <input
                   type="checkbox"
+                  checked={prefs.detailedBuildings}
+                  onChange={(e) => onChangePrefs({ ...prefs, detailedBuildings: e.target.checked })}
+                />
+                <span>Detailed 3D Buildings (turn off if the map feels slow)</span>
+              </label>
+              <label className="checkbox-row">
+                <input
+                  type="checkbox"
                   checked={prefs.soundAlerts}
                   onChange={(e) => onChangePrefs({ ...prefs, soundAlerts: e.target.checked })}
                 />
