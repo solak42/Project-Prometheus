@@ -235,7 +235,7 @@ export function SystemSettingsModal({
                   checked={prefs.detailedBuildings}
                   onChange={(e) => onChangePrefs({ ...prefs, detailedBuildings: e.target.checked })}
                 />
-                <span>Detailed 3D Buildings (turn off if the map feels slow)</span>
+                <span>Detailed 3D Buildings and People (turn off if the map feels slow)</span>
               </label>
               <label className="checkbox-row">
                 <input

@@ -3240,7 +3240,7 @@ class SimulationEngine:
             return None
         snap = self._clock.snapshot()
         markers = [
-            [c.id, c.x, c.y, c.species_id, c.life_stage, c.current_action, c.origin_kind]
+            [c.id, c.x, c.y, c.species_id, c.life_stage, c.current_action, c.origin_kind, c.biological_sex]
             for c in self._living_citizens
         ]
         wildlife_markers = [
@@ -3341,7 +3341,7 @@ class SimulationEngine:
                 "threat": self._rev_threat,
             },
             "markers": [
-                [c.id, c.x, c.y, c.species_id, c.life_stage, c.current_action, c.origin_kind]
+                [c.id, c.x, c.y, c.species_id, c.life_stage, c.current_action, c.origin_kind, c.biological_sex]
                 for c in self._living_citizens
             ],
             "wildlife_markers": [

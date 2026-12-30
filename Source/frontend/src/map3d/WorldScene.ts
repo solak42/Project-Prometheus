@@ -404,7 +404,7 @@ export class WorldScene {
       tent: this.tents,
     };
     this.crowns = new Swarm(this.scene, paint(new THREE.OctahedronGeometry(0.075).scale(1, 1.6, 1), "#FFFFFF"), new THREE.MeshBasicMaterial({ vertexColors: true }), false);
-    this.crowd = new Crowd(this.scene, this.uniforms);
+    this.crowd = new Crowd(this.scene, this.uniforms, () => this.invalidate());
     this.banners = new Swarm(this.scene, bannerGeometry(), this.pawn, false);
     this.gems = new Swarm(this.scene, gemGeometry(), this.pawn, false);
     const small = (geometry: THREE.BufferGeometry) => new Swarm(this.scene, geometry, this.pawn, false);
@@ -443,7 +443,7 @@ export class WorldScene {
     this.controls.zoomToCursor = true;
     this.controls.zoomSpeed = 1.4;
     this.controls.maxPolarAngle = MAX_TILT;
-    this.controls.minDistance = 2.2;
+    this.controls.minDistance = 1.3;
     this.controls.addEventListener("change", this.onControlsChange);
     this.controls.addEventListener("start", this.onControlsStart);
 
@@ -576,6 +576,7 @@ export class WorldScene {
   setDetailed(on: boolean): void {
     if (on === this.detailOn) return;
     this.detailOn = on;
+    this.crowd.setDetailed(on);
     this.sceneryAt.x = Infinity;
     this.dressGhost();
     this.moveGhost(this.hoveredTile);
@@ -1063,7 +1064,7 @@ export class WorldScene {
       const i = stack.get(key) ?? 0;
       stack.set(key, i + 1);
       const at = this.spot(m[1], m[2], i);
-      const look = citizenLook(m[0], m[3], m[4], m[5], input.speciesMap[m[3]]?.color ?? "#A78BFA", surfaceHeight(hf, at.tx, at.ty) <= 0);
+      const look = citizenLook(m[0], m[3], m[4], m[5], input.speciesMap[m[3]]?.color ?? "#A78BFA", surfaceHeight(hf, at.tx, at.ty) <= 0, m[7]);
       if (m[0] === input.selectedCitizenId) {
         look.tall *= 1.35;
         look.wide *= 1.35;
@@ -1104,8 +1105,8 @@ export class WorldScene {
       for (let i = 0; i < Math.max(1, Math.min(4, p[6])); i += 1) {
         const id = `${p[0]}|${i}`;
         const mage = i % 4 === 2;
-        const look = mage ? citizenLook(id, "elf", "adulthood", "cast_spell", "#22A6C0", false) : soldierLook(id, ["swordsman", "archer", "", "spearman"][i % 4], "#2389A3", false);
-        company.push({ id, tx: p[1] + 0.5 + ((i % 2) - 0.5) * 0.24, ty: p[2] + 0.5 + (Math.floor(i / 2) - 0.5) * 0.24, roam: 0.04, ...look, body: mage ? "elf:robe" : look.body });
+        const look = mage ? citizenLook(id, "elf", "adulthood", "cast_spell", "#22A6C0", false, undefined, "robe") : soldierLook(id, ["swordsman", "archer", "", "spearman"][i % 4], "#2389A3", false);
+        company.push({ id, tx: p[1] + 0.5 + ((i % 2) - 0.5) * 0.24, ty: p[2] + 0.5 + (Math.floor(i / 2) - 0.5) * 0.24, roam: 0.04, ...look });
       }
     }
     this.crowd.set("parties", company, this.animate);
@@ -1607,7 +1608,7 @@ export class WorldScene {
     this.beam.scale.set(this.uniforms.uMarker.value, 1, this.uniforms.uMarker.value);
     this.camera.updateMatrixWorld();
     this.frustum.setFromProjectionMatrix(this.viewMatrix.multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse));
-    this.crowd.update(dt, this.frustum, this.standing);
+    this.crowd.update(dt, this.frustum, this.standing, this.camera.position);
     if (this.armies.length > 0 && dt > 0 && this.placeBanners()) viewChanged = true;
     const chosen = this.selectedCitizenId ? this.crowd.positionOf("citizens", this.selectedCitizenId) : null;
     this.beam.visible = Boolean(chosen);

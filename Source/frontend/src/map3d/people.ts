@@ -5,23 +5,29 @@
  */
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import { loadPerson, personModel } from "./detailedPeople";
 import { hash01, hashString } from "./terrain";
 
 /** Which of a person's own colours a part takes. */
 const SLOT = { own: 0, cloth: 1, skin: 2, hair: 3 } as const;
 type Slot = keyof typeof SLOT;
-/** Joints: legs and arms swing from hip and shoulder; `tail` sways. */
-const LIMB = { body: 0, legL: 1, legR: 2, armL: 3, armR: 4, tail: 5 } as const;
+/** Joints: legs and arms swing from hip and shoulder; `tail` sways. Detailed figures also have things held in a hand, and a skirt that follows the knees. */
+const LIMB = { body: 0, legL: 1, legR: 2, armL: 3, armR: 4, tail: 5, heldR: 6, heldL: 7, skirt: 8 } as const;
 type Limb = keyof typeof LIMB;
 
 /** What the figure is doing, as the shader knows it. */
 export const ACT = { stand: 0, work: 1, cast: 2, read: 3, sit: 4, talk: 5, fight: 6, hold: 7 } as const;
 export type Act = keyof typeof ACT;
 export type Tool = "axe" | "pick" | "hammer" | "hoe" | "staff" | "book" | "spear" | "sword" | "bow" | "shield" | "basket" | "pack" | "stick";
-type Outfit = "tunic" | "robe" | "soldier" | "archer" | "knight" | "raider" | "swimmer";
+type Outfit = "tunic" | "robe" | "soldier" | "archer" | "knight" | "raider" | "swimmer" | "smith";
 
 const HIP = 0.46;
 const SHOULDER = 0.76;
+/** Only detailed figures bend here. */
+const KNEE = 0.27;
+const ELBOW = 0.595;
+/** Baked colours already hold their soft shadows, so they take a little more light. */
+const BAKED_LIGHT = 1.3;
 /** A grown human's height in tiles. */
 export const PERSON_HEIGHT = 0.205;
 
@@ -69,7 +75,7 @@ function headParts(species: string, outfit: Outfit): THREE.BufferGeometry[] {
   if (!helmet && outfit !== "archer") {
     // Hair: a cap that sits back from the face, longer with a robe.
     out.push(part(new THREE.SphereGeometry(0.098, 10, 6, 0, Math.PI * 2, 0, Math.PI * 0.52).rotateX(-0.42).translate(0, y + 0.012, -0.008), "hair"));
-    if (outfit !== "tunic") out.push(part(turned([[0.075, 0], [0.09, 0.09], [0.092, 0.2]], 9, 0.55).translate(0, y - 0.21, -0.045), "hair"));
+    if (outfit !== "tunic" && outfit !== "smith") out.push(part(turned([[0.075, 0], [0.09, 0.09], [0.092, 0.2]], 9, 0.55).translate(0, y - 0.21, -0.045), "hair"));
   }
   if (species === "elf") for (const s of [-1, 1]) out.push(part(new THREE.ConeGeometry(0.02, 0.1, 4).rotateZ(-s * 1.15).translate(s * 0.115, y + 0.03, -0.012), "skin"));
   if (species === "dwarf") {
@@ -154,6 +160,7 @@ function bodyGeometry(species: string, outfit: Outfit): THREE.BufferGeometry {
     if (outfit !== "raider") g.push(part(block(0.085, 0.16, 0.012, 0, 0.56, 0.088), "cloth"));
     else g.push(part(turned([[0.16, 0.7], [0.15, 0.77], [0.06, 0.82]], 9, 0.8), "own", "#8B7458"));
   }
+  if (outfit === "smith") g.push(part(turned([[0.128, 0.3], [0.112, 0.5], [0.13, 0.7]], 10, 0.72).scale(0.8, 1, 1).translate(0, 0, 0.012), "own", "#7B4E2C"));
   if (outfit === "knight" || outfit === "robe" || outfit === "archer") {
     // Cloak.
     g.push(part(new THREE.CylinderGeometry(0.1, 0.17, 0.6, 9, 1, true, Math.PI * 0.62, Math.PI * 0.76).scale(1, 1, 0.72).translate(0, 0.47, -0.012), "cloth", "#B9B9B9"));
@@ -211,8 +218,11 @@ function toolGeometry(tool: Tool): THREE.BufferGeometry {
   return out;
 }
 
-function peopleMaterial(uniforms: { uTime: { value: number }; uMarker: { value: number } }): THREE.MeshLambertMaterial {
-  const mat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
+/** With `jointed`, elbows and knees bend, skirts follow the legs, and `map` holds the painted figure. */
+function peopleMaterial(uniforms: { uTime: { value: number }; uMarker: { value: number } }, jointed = false, map: THREE.Texture | null = null): THREE.MeshLambertMaterial {
+  const mat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, map });
+  if (map) mat.color.setScalar(BAKED_LIGHT);
+  if (jointed) Object.assign(mat, { defines: { JOINTED: "" } });
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uTime = uniforms.uTime;
     shader.uniforms.uMarker = uniforms.uMarker;
@@ -243,6 +253,40 @@ function peopleMaterial(uniforms: { uTime: { value: number }; uMarker: { value: 
           if (act == 7) return limb == 4 ? -1.5 + walk * 0.1 : mix(idle, arm, aPose.y);
           return mix(idle, arm, aPose.y);
         }
+        #ifdef JOINTED
+        // How far elbow or knee is bent, on top of the swing of the whole limb.
+        float fold(int limb, float t) {
+          int act = int(aPose.z + 0.5);
+          if (limb < 3) {
+            float step = cos(t * 9.0) * (limb == 1 ? -1.0 : 1.0);
+            return mix(act == 4 ? 1.35 : 0.04, 0.12 + max(0.0, step) * 0.95, aPose.y);
+          }
+          float idle = -0.2, walk = -0.5 + sin(t * 9.0) * (limb == 3 ? -0.2 : 0.2);
+          float c = fract(t * 0.85);
+          float lifted = c < 0.62 ? smoothstep(0.0, 0.62, c) : 1.0 - smoothstep(0.62, 0.78, c);
+          if (act == 1) idle = limb == 4 ? mix(-0.2, -0.75, lifted) : -0.75;
+          else if (act == 2) idle = -0.3;
+          else if (act == 3) idle = -1.25;
+          else if (act == 4) idle = -0.75;
+          else if (act == 5) idle = limb == 4 ? -1.15 + sin(t * 3.4) * 0.4 : -0.45;
+          else if (act == 6) idle = limb == 4 ? -0.45 : -1.0;
+          if (act == 7 && limb == 4) return -1.15;
+          return mix(idle, walk, aPose.y);
+        }
+        // Where the upper arm or thigh points: less far than a stiff limb, because the joint does the rest.
+        float lift(int limb, float t) {
+          int act = int(aPose.z + 0.5);
+          float a = swing(limb, t);
+          if (limb < 3) return act == 4 ? a - 0.65 * (1.0 - aPose.y) : a * 0.85;
+          float ease = 0.0;
+          if (act == 3) ease = 0.62;
+          else if (act == 4) ease = 0.3;
+          else if (act == 5 && limb == 4) ease = 0.55 - sin(t * 3.4) * 0.36;
+          else if (act == 6) ease = limb == 4 ? 0.2 : 0.6;
+          if (act == 7 && limb == 4) return a + 1.15;
+          return a + ease * (1.0 - aPose.y);
+        }
+        #endif
         vec3 bendAbout(vec3 p, float pivot, float a) {
           float c = cos(a), s = sin(a); p.y -= pivot;
           return vec3(p.x, c * p.y - s * p.z + pivot, s * p.y + c * p.z);
@@ -262,15 +306,42 @@ function peopleMaterial(uniforms: { uTime: { value: number }; uMarker: { value: 
         "#include <beginnormal_vertex>",
         `int limb = int(aPart.y + 0.5);
         float clock = uTime + aPose.x * 7.0;
+        #ifdef JOINTED
+        bool held = limb == 6 || limb == 7;
+        bool skirt = limb == 8;
+        if (held) limb = limb == 6 ? 4 : 3;
+        float bend = 0.0, crook = 0.0;
+        if (skirt) {
+          // Cloth lies on whichever knee pushes it out.
+          float l = lift(1, clock), r = lift(2, clock);
+          float side = smoothstep(-0.07, 0.07, position.x);
+          float front = min(mix(min(l, r) * 0.45 + r * 0.55, min(l, r) * 0.45 + l * 0.55, side), 0.06);
+          float back = min(max(max(l, r) * 0.9, -0.1), 0.7);
+          bend = mix(back, front, smoothstep(-0.05, 0.05, position.z)) * smoothstep(0.51, 0.4, position.y);
+        } else if (limb > 0) {
+          bend = limb == 5 ? swing(limb, clock) : lift(limb, clock);
+          if (limb < 5) {
+            float at = limb > 2 ? ${ELBOW.toFixed(3)} : ${KNEE.toFixed(3)};
+            crook = fold(limb, clock) * (held ? 1.0 : smoothstep(at + 0.03, at - 0.03, position.y));
+          }
+        }
+        #else
         float bend = limb == 0 ? 0.0 : swing(limb, clock);
+        #endif
         float pivot = limb == 3 || limb == 4 ? ${SHOULDER.toFixed(3)} : ${HIP.toFixed(3)};
         vec3 objectNormal = normal;
+        #ifdef JOINTED
+        if (crook != 0.0) objectNormal = bendAbout(objectNormal, 0.0, crook);
+        #endif
         if (limb == 5) { float c = cos(bend), s = sin(bend); objectNormal.xz = mat2(c, s, -s, c) * objectNormal.xz; }
         else if (limb > 0) objectNormal = bendAbout(objectNormal, 0.0, bend);`
       )
       .replace(
         "#include <begin_vertex>",
         `vec3 transformed = position;
+        #ifdef JOINTED
+        if (crook != 0.0) transformed = bendAbout(transformed, limb > 2 ? ${ELBOW.toFixed(3)} : ${KNEE.toFixed(3)}, crook);
+        #endif
         if (limb == 5) { float c = cos(bend), s = sin(bend); transformed.xz = mat2(c, s, -s, c) * transformed.xz; }
         else if (limb > 0) transformed = bendAbout(transformed, pivot, bend);
         int act = int(aPose.z + 0.5);
@@ -285,12 +356,13 @@ function peopleMaterial(uniforms: { uTime: { value: number }; uMarker: { value: 
   return mat;
 }
 
-/** Growable instanced mesh with the extra per-person attributes. */
+/** Numbers per figure: where it stands (matrix), the colours of cloth, skin and hair, and its pose. */
+const STRIDE = 16 + 3 + 3 + 3 + 4;
+
+/** Growable instanced mesh with the extra per-person attributes. They share one buffer, so each frame costs one upload per figure. */
 class Figures {
   private mesh!: THREE.InstancedMesh;
-  private skin!: THREE.InstancedBufferAttribute;
-  private hair!: THREE.InstancedBufferAttribute;
-  private pose!: THREE.InstancedBufferAttribute;
+  private data!: THREE.InstancedInterleavedBuffer;
   private n = 0;
 
   constructor(private readonly parent: THREE.Object3D, private readonly geometry: THREE.BufferGeometry, private readonly material: THREE.Material) {
@@ -298,26 +370,20 @@ class Figures {
   }
 
   private allocate(capacity: number): void {
-    const attr = (size: number) => new THREE.InstancedBufferAttribute(new Float32Array(capacity * size), size).setUsage(THREE.DynamicDrawUsage) as THREE.InstancedBufferAttribute;
     const old = this.mesh as THREE.InstancedMesh | undefined;
-    const mesh = new THREE.InstancedMesh(this.geometry, this.material, capacity);
-    mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    mesh.instanceColor = attr(3);
-    const keep = this.n;
-    const [skin, hair, pose] = [attr(3), attr(3), attr(4)];
-    if (old && keep > 0) {
-      mesh.instanceMatrix.array.set(old.instanceMatrix.array.subarray(0, keep * 16));
-      mesh.instanceColor.array.set(old.instanceColor!.array.subarray(0, keep * 3));
-      skin.array.set(this.skin.array.subarray(0, keep * 3));
-      hair.array.set(this.hair.array.subarray(0, keep * 3));
-      pose.array.set(this.pose.array.subarray(0, keep * 4));
-    }
+    const data = new THREE.InstancedInterleavedBuffer(new Float32Array(capacity * STRIDE), STRIDE);
+    data.setUsage(THREE.DynamicDrawUsage);
+    if (old) data.array.set(this.data.array.subarray(0, this.n * STRIDE));
+    const view = (size: number, offset: number) => new THREE.InterleavedBufferAttribute(data, size, offset);
     // Drop the GPU copies of the attributes that are about to be replaced.
     this.geometry.dispose();
-    this.geometry.setAttribute("aSkin", skin);
-    this.geometry.setAttribute("aHair", hair);
-    this.geometry.setAttribute("aPose", pose);
-    Object.assign(this, { skin, hair, pose });
+    this.geometry.setAttribute("aSkin", view(3, 19));
+    this.geometry.setAttribute("aHair", view(3, 22));
+    this.geometry.setAttribute("aPose", view(4, 25));
+    const mesh = new THREE.InstancedMesh(this.geometry, this.material, 1);
+    // The renderer reads interleaved attributes here as well; only the types do not say so.
+    mesh.instanceMatrix = view(16, 0) as unknown as THREE.InstancedBufferAttribute;
+    mesh.instanceColor = view(3, 16) as unknown as THREE.InstancedBufferAttribute;
     mesh.frustumCulled = false;
     mesh.count = 0;
     mesh.visible = false;
@@ -325,6 +391,7 @@ class Figures {
       this.parent.remove(old);
       old.dispose();
     }
+    this.data = data;
     this.mesh = mesh;
     this.parent.add(mesh);
   }
@@ -334,37 +401,33 @@ class Figures {
   }
 
   add(p: Person, x: number, y: number, z: number, stride: number): void {
-    if (this.n >= this.mesh.instanceMatrix.count) this.allocate(Math.ceil(this.n * 1.6));
-    const i = this.n;
+    if (this.n >= this.data.count) this.allocate(Math.ceil(this.n * 1.6));
+    const o = this.n * STRIDE;
     this.n += 1;
     // Turn about the vertical, scale, then move: written out because this runs for every figure in view, every frame.
-    const m = this.mesh.instanceMatrix.array as Float32Array;
+    const m = this.data.array as Float32Array;
     const c = Math.cos(p.turn);
     const s = Math.sin(p.turn);
-    const o = i * 16;
     m[o] = c * p.wide; m[o + 1] = 0; m[o + 2] = -s * p.wide; m[o + 3] = 0;
     m[o + 4] = 0; m[o + 5] = p.tall; m[o + 6] = 0; m[o + 7] = 0;
     m[o + 8] = s * p.wide; m[o + 9] = 0; m[o + 10] = c * p.wide; m[o + 11] = 0;
     m[o + 12] = x; m[o + 13] = y; m[o + 14] = z; m[o + 15] = 1;
-    p.cloth.toArray(this.mesh.instanceColor!.array as Float32Array, i * 3);
-    p.skin.toArray(this.skin.array as Float32Array, i * 3);
-    p.hair.toArray(this.hair.array as Float32Array, i * 3);
-    const q = this.pose.array as Float32Array;
-    q[i * 4] = p.phase;
-    q[i * 4 + 1] = stride;
-    q[i * 4 + 2] = ACT[p.act];
-    q[i * 4 + 3] = p.stoop;
+    p.cloth.toArray(m, o + 16);
+    p.skin.toArray(m, o + 19);
+    p.hair.toArray(m, o + 22);
+    m[o + 25] = p.phase;
+    m[o + 26] = stride;
+    m[o + 27] = ACT[p.act];
+    m[o + 28] = p.stoop;
   }
 
   end(): void {
     this.mesh.count = this.n;
     this.mesh.visible = this.n > 0;
     if (this.n === 0) return;
-    for (const a of [this.mesh.instanceMatrix, this.mesh.instanceColor!, this.skin, this.hair, this.pose]) {
-      a.clearUpdateRanges();
-      a.addUpdateRange(0, this.n * a.itemSize);
-      a.needsUpdate = true;
-    }
+    this.data.clearUpdateRanges();
+    this.data.addUpdateRange(0, this.n * STRIDE);
+    this.data.needsUpdate = true;
   }
 
   dispose(): void {
@@ -379,6 +442,8 @@ export interface PersonSpec {
   tx: number;
   ty: number;
   body: string;
+  /** The modelled parts they are made of when seen from close by: body, head, hair and so on. */
+  parts: string[];
   tools: Tool[];
   act: Act;
   cloth: THREE.Color;
@@ -404,6 +469,9 @@ interface Person extends PersonSpec {
   speed: number;
   rethink: number;
   strolls: number;
+  /** The names of all their parts and tools: modelled ones, and simple ones. */
+  fine: string[];
+  plain: string[];
 }
 
 const SKINS: Record<string, string[]> = {
@@ -434,12 +502,52 @@ const WORK: Record<string, [Act, Tool[]]> = {
   explore: ["stand", ["pack", "stick"]], move: ["stand", []], migrate: ["stand", ["pack", "stick"]], seek_safer_terrain: ["stand", ["pack"]],
 };
 
+/** Work done at the anvil or the bench: whoever does it puts on an apron. */
+const APRON = new Set(["craft", "repair_item"]);
+
+type Sex = "f" | "m";
+const HAIR_STYLES: Record<Sex, string[]> = {
+  f: ["long", "wavy", "bob", "braid", "plaits", "bun", "pony"],
+  m: ["shaggy", "crop", "swept", "shoulder", "topknot", "crop", "shaggy"],
+};
+const LONG_HAIR = ["long", "wavy", "plaits", "braid"];
+const TAILED = new Set(["beastfolk", "dragonkin", "demon"]);
+/** No hat fits over horns and tall ears. */
+const HATS = new Set(["human", "elf", "dwarf"]);
+
+/** Head, hair, beard and headgear of a citizen, and the tail if their kind has one. */
+function features(seed: number, kind: string, sex: Sex, stage: string, action: string, outfit: Outfit): string[] {
+  const parts = [`head_${kind}_${sex}`];
+  const grown = stage === "adulthood" || stage === "elderhood";
+  const elder = stage === "elderhood";
+  const chance = (salt: number) => hash01(seed, salt);
+  if (TAILED.has(kind)) parts.push(`tail_${kind}`);
+  const hat = !grown || !HATS.has(kind) ? null
+    : outfit === "smith" ? (sex === "m" ? "hat_band" : "hat_scarf")
+    : (action === "farm_work" || action === "gather_food") && chance(31) < 0.65 ? "hat_straw"
+    : sex === "f" && kind !== "elf" && chance(32) < 0.16 ? "hat_scarf" : null;
+  if (hat) parts.push(hat);
+  if (kind !== "dragonkin" && hat !== "hat_scarf") {
+    const styles = outfit === "swimmer" || kind === "mermaid" || kind === "siren" ? LONG_HAIR.slice(0, 3) : kind === "elf" && sex === "m" ? ["long", "shoulder", "swept", "topknot"] : HAIR_STYLES[sex];
+    const bald = sex === "m" && grown && kind !== "elf" && kind !== "beastfolk" && chance(33) < (elder ? 0.5 : 0.1);
+    parts.push(`hair_${bald ? "balding" : pick(styles, seed, 34)}`);
+  }
+  if (sex === "m" && grown) {
+    if (kind === "dwarf") parts.push("beard_dwarf");
+    else if ((kind === "human" && chance(35) < (elder ? 0.8 : 0.55)) || (kind === "demon" && chance(35) < 0.35)) parts.push(`beard_${elder ? "full" : pick(["full", "short", "short", "moustache"], seed, 36)}`);
+  }
+  return parts;
+}
+
 /** How a citizen looks and what they hold: the same person always looks the same. */
-export function citizenLook(id: string, species: string, stage: string, action: string, speciesColor: string, afloat: boolean): Omit<PersonSpec, "id" | "tx" | "ty" | "roam"> {
+export function citizenLook(id: string, species: string, stage: string, action: string, speciesColor: string, afloat: boolean, bornAs?: string, wears?: Outfit): Omit<PersonSpec, "id" | "tx" | "ty" | "roam"> {
   const seed = hashString(id);
   const kind = species in SKINS ? species : "human";
   const swims = (kind === "mermaid" || kind === "siren") && afloat;
-  const outfit: Outfit = swims ? "swimmer" : hash01(seed, 1) < 0.5 ? "tunic" : "robe";
+  const sex: Sex = bornAs === "female" ? "f" : bornAs === "male" ? "m" : hash01(seed, 30) < 0.5 ? "f" : "m";
+  const outfit: Outfit = wears ?? (swims ? "swimmer" : stage === "adulthood" && APRON.has(action) ? "smith" : hash01(seed, 1) < 0.5 ? "tunic" : "robe");
+  // Those in plain clothes wear a tunic or dress, or a waistcoat over a shirt.
+  const cut = outfit === "tunic" && hash01(seed, 37) < (sex === "f" ? 0.3 : 0.45) ? "vest" : outfit;
   const child = stage === "childhood" || stage === "infancy";
   const elder = stage === "elderhood";
   const [act, tools] = WORK[action] ?? ["stand", []];
@@ -451,6 +559,7 @@ export function citizenLook(id: string, species: string, stage: string, action: 
   const cloth = new THREE.Color(speciesColor).lerp(new THREE.Color(pick(DYES, seed, 5)), 0.25 + hash01(seed, 6) * 0.6);
   return {
     body: `${kind}:${outfit}`,
+    parts: [`body_${cut}_${sex}`, ...features(seed, kind, sex, stage, action, outfit)],
     tools: child ? tools.filter((t) => t === "book" || t === "basket") : elder && tools.length === 0 && act === "stand" ? ["stick"] : tools,
     act: child && act === "work" ? "talk" : act,
     cloth,
@@ -475,6 +584,7 @@ export function soldierLook(id: string, unit: string, color: string, fighting: b
   const tall = PERSON_HEIGHT * (1 + hash01(seed, 2) * 0.07);
   return {
     body: `human:${outfit}`,
+    parts: outfit === "raider" ? ["body_raider", "head_human_m", hash01(seed, 34) < 0.6 ? "hair_helmed" : "hair_balding", hash01(seed, 36) < 0.7 ? "beard_full" : "beard_short"] : [`body_${outfit}`, `head_helmed_${hash01(seed, 30) < 0.4 ? "f" : "m"}`],
     tools,
     act: fighting ? "fight" : unit === "archer" ? "stand" : "hold",
     cloth: new THREE.Color(color),
@@ -486,18 +596,26 @@ export function soldierLook(id: string, unit: string, color: string, fighting: b
   };
 }
 
+/** Beyond this distance from the camera, in tiles, a person is too small for a modelled figure to show. */
+const NEAR = 11;
+
 /** Everyone on the map. Keeps track of people between updates so that they walk rather than jump. */
 export class Crowd {
   private readonly group = new THREE.Group();
   private readonly material: THREE.MeshLambertMaterial;
   private readonly figures = new Map<string, Figures>();
+  /** The modelled ones; null while a file is being read, or when there is none. */
+  private readonly fine = new Map<string, { figures: Figures; material: THREE.Material } | null>();
+  private readonly chosen: Array<Figures | null> = [];
+  private detailed = true;
+  private gone = false;
   private readonly shadowMaterial = new THREE.MeshBasicMaterial({ color: "#000000", transparent: true, opacity: 0.27, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
   private shadows: THREE.InstancedMesh;
   private readonly shadowGeometry = new THREE.CircleGeometry(0.21, 12).rotateX(-Math.PI / 2).scale(1, 1, 0.85).translate(0, 0.03, 0);
   private readonly groups = new Map<string, Person[]>();
   private readonly sphere = new THREE.Sphere(new THREE.Vector3(), 0.7);
 
-  constructor(parent: THREE.Object3D, private readonly uniforms: { uTime: { value: number }; uMarker: { value: number } }) {
+  constructor(parent: THREE.Object3D, private readonly uniforms: { uTime: { value: number }; uMarker: { value: number } }, private readonly onReady: () => void = () => {}) {
     this.material = peopleMaterial(uniforms);
     this.shadows = this.makeShadows(64);
     parent.add(this.group);
@@ -522,6 +640,34 @@ export class Crowd {
     return f;
   }
 
+  /** Modelled people near the camera, or simple figures everywhere. */
+  setDetailed(on: boolean): void {
+    this.detailed = on;
+  }
+
+  /** A modelled part, once it has been read; until then the simple figure is shown. */
+  private modelled(key: string): Figures | null {
+    const known = this.fine.get(key);
+    if (known !== undefined) return known && known.figures;
+    this.fine.set(key, null);
+    const url = personModel(key);
+    if (url) {
+      loadPerson(url)
+        .then(({ geometry, map }) => {
+          if (this.gone) {
+            geometry.dispose();
+            map.dispose();
+            return;
+          }
+          const material = peopleMaterial(this.uniforms, true, map);
+          this.fine.set(key, { figures: new Figures(this.group, geometry, material), material });
+          this.onReady();
+        })
+        .catch((e: unknown) => console.warn("A detailed figure could not be read; the simple one stays.", e));
+    }
+    return null;
+  }
+
   /** Replaces one group (citizens, soldiers…). People already on the map walk to their new place. */
   set(group: string, specs: PersonSpec[], animate: boolean): void {
     const before = new Map((this.groups.get(group) ?? []).map((p) => [p.id, p]));
@@ -530,13 +676,14 @@ export class Crowd {
       specs.map((s) => {
         const old = before.get(s.id);
         const seed = hashString(s.id);
+        const names = { fine: [...s.parts, ...s.tools.map((t) => `tool_${t}`)], plain: [`body/${s.body}`, ...s.tools.map((t) => `tool/${t}`)] };
         const far = old ? Math.hypot(old.x - s.tx, old.y - s.ty) : Infinity;
         if (!old || far > 8 || !animate) {
-          return { ...s, x: s.tx, y: s.ty, goalX: s.tx, goalY: s.ty, turn: s.face ?? hash01(seed, 9) * 6.283, phase: hash01(seed, 8), stride: 0, speed: 0.3, rethink: 1 + hash01(seed, 7) * 7, strolls: 0 };
+          return { ...s, ...names, x: s.tx, y: s.ty, goalX: s.tx, goalY: s.ty, turn: s.face ?? hash01(seed, 9) * 6.283, phase: hash01(seed, 8), stride: 0, speed: 0.3, rethink: 1 + hash01(seed, 7) * 7, strolls: 0 };
         }
         // Someone who has not been moved by the simulation carries on with what they were doing.
         const moved = old.tx !== s.tx || old.ty !== s.ty;
-        const next: Person = Object.assign(old, s);
+        const next: Person = Object.assign(old, s, names);
         if (moved) {
           next.goalX = s.tx;
           next.goalY = s.ty;
@@ -587,7 +734,7 @@ export class Crowd {
   }
 
   /** Moves everyone on by `dt` seconds and hands the figures in view to the GPU. `place` maps a spot to world space. */
-  update(dt: number, frustum: THREE.Frustum, place: (tx: number, ty: number, afloat: boolean) => [number, number, number]): void {
+  update(dt: number, frustum: THREE.Frustum, place: (tx: number, ty: number, afloat: boolean) => [number, number, number], eye?: THREE.Vector3): void {
     let total = 0;
     for (const list of this.groups.values()) total += list.length;
     if (total > this.shadows.instanceMatrix.count) {
@@ -596,6 +743,7 @@ export class Crowd {
       this.shadows = this.makeShadows(Math.ceil(total * 1.4));
     }
     for (const f of this.figures.values()) f.begin();
+    for (const f of this.fine.values()) f?.figures.begin();
     const marker = this.uniforms.uMarker.value;
     const shade = this.shadows.instanceMatrix.array as Float32Array;
     let n = 0;
@@ -606,8 +754,12 @@ export class Crowd {
         const [x, y, z] = place(p.x, p.y, swims);
         this.sphere.center.set(x, y + 0.15, z);
         if (!frustum.intersectsSphere(this.sphere)) continue;
-        this.figure(`body/${p.body}`).add(p, x, y, z, p.stride);
-        for (const t of p.tools) this.figure(`tool/${t}`).add(p, x, y, z, p.stride);
+        const near = this.detailed && eye !== undefined && eye.distanceToSquared(this.sphere.center) < NEAR * NEAR;
+        // Body, head, hair and tools change over together, once all of them have been read.
+        let ready = near;
+        if (near) for (let i = 0; i < p.fine.length; i += 1) if (!(this.chosen[i] = this.modelled(p.fine[i]))) ready = false;
+        if (ready) for (let i = 0; i < p.fine.length; i += 1) this.chosen[i]!.add(p, x, y, z, p.stride);
+        else for (const k of p.plain) this.figure(k).add(p, x, y, z, p.stride);
         if (swims) continue;
         const o = n * 16;
         const k = p.wide * marker;
@@ -618,12 +770,19 @@ export class Crowd {
       }
     }
     for (const f of this.figures.values()) f.end();
+    for (const f of this.fine.values()) f?.figures.end();
     this.shadows.count = n;
     this.shadows.instanceMatrix.needsUpdate = true;
   }
 
   dispose(): void {
+    this.gone = true;
     for (const f of this.figures.values()) f.dispose();
+    for (const f of this.fine.values()) {
+      f?.figures.dispose();
+      (f?.material as THREE.MeshLambertMaterial | undefined)?.map?.dispose();
+      f?.material.dispose();
+    }
     this.shadows.dispose();
     this.shadowGeometry.dispose();
     this.shadowMaterial.dispose();

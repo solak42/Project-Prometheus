@@ -364,6 +364,11 @@ def material(kind):
         "thatch": lambda: between(noise(110, (1, 0.08, 1), 4), 0.3, 0.7, 0.6, 1.3),
         "earth": lambda: between(noise(30, where="P"), 0.3, 0.7, 0.7, 1.2),
         "leaf": lambda: between(noise(80), 0.3, 0.7, 0.9, 1.1),
+        "skin": lambda: between(noise(22), 0.3, 0.7, 0.94, 1.05),
+        "hair": lambda: between(noise(120, (1, 0.1, 1), 4), 0.3, 0.7, 0.62, 1.2),
+        "leather": lambda: math_("MULTIPLY", between(noise(30), 0.3, 0.7, 0.8, 1.15), between(noise(140), 0.35, 0.65, 0.92, 1.06)),
+        "weave": lambda: math_("MULTIPLY", between(noise(26, (1, 0.12, 1), 2), 0.3, 0.7, 0.8, 1.1), between(noise(160), 0.35, 0.65, 0.95, 1.04)),
+        "mail": lambda: between(noise(190, (1, 1.6, 1), 1), 0.38, 0.62, 0.5, 1.35),
         "glow": lambda: between(noise(26, where="P"), 0.3, 0.7, 0.85, 1.2),
     }[kind]()
     def ao(dist, low, power=1.0):

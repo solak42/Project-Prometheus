@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { PERSON_PARTS, personModel } from "./detailedPeople";
 import { ACT, SPECIES, citizenLook, soldierLook } from "./people";
 
 const look = (id: string, species = "human", stage = "adulthood", action = "idle", afloat = false) => citizenLook(id, species, stage, action, "#38BDF8", afloat);
@@ -32,5 +33,25 @@ describe("people of the 3D map", () => {
     expect(soldierLook("a|0", "spearman", "#fff", true).act).toBe("fight");
     expect(soldierLook("a|0", "raider", "#fff", false).body).toBe("human:raider");
     expect(soldierLook("a|0", "trebuchet", "#fff", false).body).toBe("human:raider");
+  });
+
+  it("has a model for every part anyone can be made of", () => {
+    const parts = new Set<string>();
+    const add = (l: { parts: string[]; tools: string[] }) => [...l.parts, ...l.tools.map((t) => `tool_${t}`)].forEach((p) => parts.add(p));
+    const actions = ["idle", "craft", "farm_work", "gather_timber", "gather_stone", "gather_clay", "gather_food", "trade", "trade_travel", "build", "learn", "cast_spell", "hunt", "combat"];
+    for (const s of SPECIES) for (const sex of ["female", "male", "neutral"]) for (const stage of ["infancy", "adulthood", "elderhood"])
+      for (let i = 0; i < 120; i += 1) add(citizenLook(`c-${i}`, s, stage, actions[i % actions.length], "#fff", i % 5 === 0, sex));
+    for (const unit of ["spearman", "archer", "swordsman", "raider"]) for (let i = 0; i < 40; i += 1) add(soldierLook(`a|${i}`, unit, "#fff", false));
+    expect([...parts].filter((p) => !personModel(p))).toEqual([]);
+    expect(PERSON_PARTS.filter((p) => !parts.has(p))).toEqual([]);
+  });
+
+  it("shows women and men as the world knows them", () => {
+    const born = (sex: string, stage = "adulthood", species = "human") => citizenLook("c-5", species, stage, "idle", "#fff", false, sex).parts;
+    expect(born("female").slice(0, 2).every((p) => p.endsWith("_f"))).toBe(true);
+    expect(born("male").slice(0, 2).every((p) => p.endsWith("_m"))).toBe(true);
+    for (let i = 0; i < 60; i += 1) expect(citizenLook(`c-${i}`, "dwarf", "childhood", "idle", "#fff", false, "male").parts.some((p) => p.startsWith("beard"))).toBe(false);
+    expect(born("male", "adulthood", "dwarf")).toContain("beard_dwarf");
+    expect(born("female", "adulthood", "dwarf").some((p) => p.startsWith("beard"))).toBe(false);
   });
 });

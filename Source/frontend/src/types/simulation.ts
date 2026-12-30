@@ -228,7 +228,8 @@ export type CompactMarker = [
   string,
   LifeStageType,
   CitizenActionType,
-  SoulOriginKindType?
+  SoulOriginKindType?,
+  biological_sex?: string,
 ];
 export type UnclaimedEstateMarker = [string, number, number, string, number];
 export type WildlifeMarker = [string, number, number, string, string, number, string];
