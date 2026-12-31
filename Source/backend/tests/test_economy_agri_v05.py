@@ -43,7 +43,7 @@ def test_eleven_buildings_registry_and_basic_workshop_bonus() -> None:
         "stone_wall",
         "gate",
         "watchtower",
-        "barracks",
+        "barracks", "stable", "harbour",
     }
     assert set(reg.definitions.keys()) == expected
 

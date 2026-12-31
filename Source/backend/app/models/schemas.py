@@ -2298,6 +2298,8 @@ class ArmyData(BaseModel):
     kills: int = 0
     losses: int = 0
     note: str = ""
+    # It crossed water, and its ships are waiting.
+    ships: bool = False
     # Raiders are counted, not named.
     count: int = 0
     first_count: int = 0

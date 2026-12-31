@@ -460,6 +460,21 @@ export const BUILDING_MODELS: Record<string, () => Part[]> = {
     ]),
     ...[0.03].flatMap((x) => [box(0.026, 0.19, 0.026, x, 0, 0.2, FRAME), box(0.13, 0.016, 0.016, x, 0.13, 0.2, FRAME), ball(0.026, x, 0.2, 0.2, STRAW), tube(0.034, 0.03, 0.1, 7, x, 0.07, 0.2, STRAW)]),
   ],
+  stable: () => [
+    ...put(house({ w: 0.82, d: 0.32, h: 0.25, roofH: 0.23, roof: THATCH, wall: PLANKS, door: null }), 0, 0, -0.27),
+    ...[-0.29, -0.1, 0.1, 0.29].flatMap((x) => [box(0.125, 0.185, 0.014, x, 0.01, -0.108, "#241910"), box(0.125, 0.1, 0.02, x, 0.005, -0.1, ["#6E8A7A", "planks"])]),
+    footed(0.92, 0.006, 0.52, 0, 0.19, ["#8F7449", "plaster"]),
+    ...[-0.45, 0.45].flatMap((x) => [0.06, 0.1].map((y) => box(0.012, 0.012, 0.5, x, y, 0.19, LIGHT_TIMBER))), ...[0.06, 0.1].map((y) => box(0.52, 0.012, 0.012, -0.19, y, 0.44, LIGHT_TIMBER)),
+    ...[-0.45, -0.2, 0.06, 0.45].map((x) => box(0.02, 0.13, 0.02, x, 0, 0.44, FRAME)),
+    box(0.17, 0.045, 0.055, -0.27, 0, 0.36, PLANKS), box(0.11, 0.065, 0.075, 0.36, 0, 0.32, STRAW), box(0.11, 0.065, 0.075, 0.37, 0, 0.23, STRAW), box(0.1, 0.06, 0.075, 0.365, 0.065, 0.28, STRAW),
+    ...flag(0.36, 0.0, -0.09, "#C23B32", 0.5),
+  ],
+  harbour: () => [
+    footed(0.98, 0.04, 0.44, 0, 0.26, STONE), ...[-0.44, -0.22, 0, 0.22, 0.44].map((x) => box(0.026, 0.19, 0.026, x, -0.13, 0.485, FRAME)),
+    ...put(house({ w: 0.5, d: 0.29, h: 0.27, roofH: 0.22, roof: ["#5F7288", "tiles"], wall: PLANKS, door: -0.08, windows: [0.15], shutters: "#3E6E8C" }), -0.2, 0, -0.22),
+    box(0.034, 0.5, 0.034, 0.3, 0, 0.2, FRAME), beam([0.3, 0.3, 0.2], [0.27, 0.56, 0.43], 0.022, LIGHT_TIMBER), box(0.005, 0.28, 0.005, 0.27, 0.27, 0.43, LIGHT_TIMBER), ...put(crate(0, 0, 0.08), 0.27, 0.19, 0.43),
+    ...barrel(-0.13, 0.3, 0.9), ...crate(0.08, 0.33, 0.06), ...flag(0.36, 0.03, 0.08, "#3F7FB5", 0.6),
+  ],
 };
 
 function stake(x: number, z: number, h: number, i: number): Part[] {
@@ -505,6 +520,7 @@ export const SMOKE: Record<string, [number, number, number]> = {
   smeltery: [-0.15, 0.74, -0.06],
   smithy: [-0.36, 0.7, -0.2],
   barracks: [0.25, 0.62, -0.34],
+  harbour: [-0.02, 0.55, -0.29],
 };
 
 export const buildingGeometry = (type: string): Part => merge(BUILDING_MODELS[type]());

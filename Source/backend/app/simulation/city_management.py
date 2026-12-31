@@ -99,7 +99,26 @@ def _wall_tiles(
     return _reachable_tiles(ss, s, tiles, keep_off, WALL_REACH, others)
 
 
-def _suits(bdef: BuildingDefinition, t: TileData) -> bool:
+# A harbour needs open water beside it: this many water tiles within two steps, one of them next door.
+HARBOUR_WATER = 6
+
+
+def _by_open_water(t: TileData, tiles: List[TileData], w: int, h: int) -> bool:
+    if not any(
+        0 <= t.x + dx < w and 0 <= t.y + dy < h and tiles[(t.y + dy) * w + t.x + dx].biome == "water" for dx, dy in ((0, -1), (1, 0), (0, 1), (-1, 0))
+    ):
+        return False
+    near = (tiles[y * w + x] for y in range(max(0, t.y - 2), min(h, t.y + 3)) for x in range(max(0, t.x - 2), min(w, t.x + 3)))
+    return sum(1 for n in near if n.biome == "water") >= HARBOUR_WATER
+
+
+def on_the_coast(ss: SettlementSystem, s: SettlementData, tiles: List[TileData]) -> bool:
+    return any(_by_open_water(t, tiles, ss.width, ss.height) for t in _reachable_tiles(ss, s, tiles, ()))
+
+
+def _suits(bdef: BuildingDefinition, t: TileData, tiles: List[TileData], w: int, h: int) -> bool:
+    if bdef.id == "harbour" and not _by_open_water(t, tiles, w, h):
+        return False
     moisture = t.base_moisture if t.base_moisture is not None else t.moisture
     return (
         not (bdef.id == "farm_plot" and t.biome == "mountain")
@@ -186,10 +205,10 @@ def build_options(
         spots = [] if reason else [
             [t.x, t.y]
             for t in (_wall_tiles(ss, s, bdef, tiles, blocked) if bdef.category == "wall" else land)
-            if _suits(bdef, t)
+            if _suits(bdef, t, tiles, ss.width, ss.height)
         ]
         if not reason and not spots:
-            reason = "No suitable free land within reach."
+            reason = "Needs free land beside open water, within reach of the city." if bdef.id == "harbour" else "No suitable free land within reach."
         cost, missing = _payable_cost(s, bdef)
         options.append(
             BuildOption(
@@ -244,7 +263,7 @@ def place_building(
     spot = next((t for t in land if (t.x, t.y) == (x, y)), None)
     if spot is None:
         raise ValueError(f"{s.name} cannot build there: the tile is taken, under water, or out of reach.")
-    if not _suits(bdef, spot):
+    if not _suits(bdef, spot, tiles, ss.width, ss.height):
         raise ValueError(f"The land at ({x}, {y}) does not suit a {bdef.name}.")
     cost: Dict[str, int] = {}
     if not free:

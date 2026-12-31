@@ -1,7 +1,7 @@
 /** Presentation of buildings, goods and jobs. What is allowed and what it costs always comes from the simulation. */
 import {
   Anvil, Axe, BookOpen, BrickWall, Castle, DoorOpen, Fence, Swords, Droplets, Flame, Gem, Hammer, Home, Landmark, Mountain, ScrollText, Shield, Sparkles, Store, Tent, Warehouse, Wheat,
-  type LucideIcon,
+  createLucideIcon, Ship, type LucideIcon,
 } from "lucide-react";
 import type { BuildOption, CityJob } from "../types/simulation";
 
@@ -29,12 +29,17 @@ export const BUILD_SLOTS: BuildSlot[] = [
   { type: "administrative_hall", label: "Admin hall", icon: ScrollText },
   { type: "arcane_academy", label: "Academy", icon: Sparkles },
 ];
+const Horseshoe = createLucideIcon("Horseshoe", [
+  ["path", { d: "M9.5 20.5H6.2C3.6 15.5 2.8 3.5 12 3.5s8.4 12 5.8 17h-3.3c2.2-5 2.8-13-2.5-13s-4.7 8-2.5 13Z", key: "shoe" }],
+]);
 export const DEFENCE_SLOTS: BuildSlot[] = [
   { type: "palisade", label: "Wood wall", icon: Fence },
   { type: "stone_wall", label: "Stone wall", icon: BrickWall },
   { type: "gate", label: "Gate", icon: DoorOpen },
   { type: "watchtower", label: "Watchtower", icon: Castle },
   { type: "barracks", label: "Barracks", icon: Swords },
+  { type: "stable", label: "Stable", icon: Horseshoe },
+  { type: "harbour", label: "Harbour", icon: Ship },
 ];
 export const BUILD_KEYS = "QWERTASDFGZXCVB";
 

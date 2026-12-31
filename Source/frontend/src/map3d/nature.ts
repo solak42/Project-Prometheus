@@ -91,6 +91,15 @@ export function beastGeometry(kind: "grazer" | "hunter"): Part {
   return merge([...legs, ...body, ...extra]);
 }
 
+/** A small ship under sail, bow to +z; the sail takes the colour of its realm. */
+export function shipGeometry(): Part {
+  const hull = (w: number, l: number, y: number, h: number, c: string) => paint(new THREE.CylinderGeometry(0.5, 0.36, h, 12).scale(w, 1, l).translate(0, y, 0), [c, "planks"]);
+  return merge([
+    ...untinted([hull(0.3, 0.92, 0.03, 0.12, "#7B5030"), hull(0.25, 0.8, 0.075, 0.04, "#A67B4C"), beam([0, 0.05, 0.4], [0, 0.32, 0.5], 0.03, "#5A3920"), beam([0, 0.05, -0.4], [0, 0.32, -0.49], 0.03, "#5A3920"), tube(0.012, 0.014, 0.7, 6, 0, 0, 0, "#8A633C")]),
+    paint(new THREE.CylinderGeometry(0.3, 0.3, 0.46, 8, 1, true, -0.9, 1.8).rotateZ(Math.PI / 2).rotateX(0).translate(0, 0.42, -0.2), ["#FFFFFF", "cloth"]),
+  ]);
+}
+
 /** Slab-shouldered horned brute facing +z, in the colour of its kind. */
 export function monsterGeometry(): Part {
   const w: Skin = ["#FFFFFF", "cloth"];

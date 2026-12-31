@@ -30,7 +30,9 @@ describe("city building catalog", () => {
     expect(buildSlotForKey("town", "Escape")).toBeNull();
     expect(buildSlotForKey("town", "")).toBeNull();
     expect(buildSlotForKey("defence", "e")?.type).toBe("gate");
-    expect(buildSlotForKey("defence", "a")).toBeNull();
+    expect(buildSlotForKey("defence", "a")?.type).toBe("stable");
+    expect(buildSlotForKey("defence", "s")?.type).toBe("harbour");
+    expect(buildSlotForKey("defence", "d")).toBeNull();
     expect(buildSlotForKey("army", "q")).toBeNull();
   });
 

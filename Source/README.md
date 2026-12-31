@@ -4,6 +4,13 @@
 
 **Project Prometheus** is a 100% local, offline-first, free and open-source artificial civilization simulator. Autonomous digital inhabitants emerge within a procedurally generated world—making independent decisions, surviving, forming families and multi-generational bloodlines, founding settlements and polities, discovering science and magic, establishing economies and physical trade routes, embarking on quests into the Celestial Labyrinth, and generating unscripted history while the user observes through a science-fiction planetary research terminal.
 
+## Official Release: Version 1.1.0 — Sovereign Worlds
+
+- **Build and rule**: found cities, place buildings and walls, train spearmen, archers, swordsmen and horsemen, and cross the sea from your harbours.
+- **Rival kingdoms, raids, leagues and four goals** to play for, with a short guide for new players.
+- **A living 3D world**: modelled buildings, people, animals and monsters, day and night, weather, and sounds that depend on where you look. The footprints button follows one person through their life.
+- **Slower computer?** *3D Map Quality* in the settings adapts by itself, or can be set to *Light*. The 2D map is always there.
+
 ## Release Candidate: Version 1.0.1-rc — System Awakening *(Pending Personal Testing & Tagging)*
 
 Version 1.0.1-rc evolves the observation interface and transport layer atop the finalized `v1.0.0` foundation (zero SQLite schema changes; Schema `v10` preserved; pre-v1.0.1 live backup saved at `data/backups/prometheus_pre_v101_live_20261218T060036Z.db`):
@@ -133,8 +140,8 @@ npm run build
 
 - [RELEASE_GUIDE.md](RELEASE_GUIDE.md) — Beginner-friendly standalone launch, backup, restore, and maintenance guide (no Antigravity required)
 - [AGENTS.md](AGENTS.md) — Engineering standards, non-negotiable constraints, and contributor/agent rules
-- [ROADMAP.md](ROADMAP.md) — Phased milestone plan across v0.1 through v1.0
+- [ROADMAP.md](ROADMAP.md) — Phased milestone plan across v0.1 through v1.1
 - [CHANGELOG.md](CHANGELOG.md) — Versioned release history & measured benchmarks
-- [docs/architecture.md](docs/architecture.md) — System architecture, API/WebSocket contracts, archive format, and SQLite Schema v10
+- [docs/architecture.md](docs/architecture.md) — System architecture, API/WebSocket contracts, archive format, and SQLite Schema v15
 - [docs/simulation_design.md](docs/simulation_design.md) — Deterministic RNG, procedural world scaling, biome/climate/ecology/magic/combat/Otherworld rules
 - `KnowledgeBase/` — Full project documentation corpus (Constitution, Roadmap, Architecture, World/Citizen/Civilization/Economic Design, Tech Tree, Development Log, Known Issues)

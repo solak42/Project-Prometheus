@@ -6,6 +6,7 @@ import { ChronicleModal } from "./components/ChronicleModal";
 import { CityCommandPanel } from "./components/CityCommandPanel";
 import { ConfirmDialog } from "./components/ConfirmDialog";
 import { DiagnosticsModal } from "./components/DiagnosticsModal";
+import { FollowCard } from "./components/FollowCard";
 import { FantasyMusicPlayer } from "./components/FantasyMusicPlayer";
 import { FamilyTreeModal } from "./components/FamilyTreeModal";
 import { GoalsModal } from "./components/GoalsModal";
@@ -981,8 +982,24 @@ export function App() {
     setRightTab("civic");
   };
 
-  const handleToggleFollow = (citizenId: string) => {
-    setFollowingCitizenId((prev) => (prev === citizenId ? null : citizenId));
+  const followCitizen = (citizenId: string) => {
+    setFollowingCitizenId(citizenId);
+    setSelectedCitizenId(citizenId);
+    void loadCitizenDetail(citizenId);
+  };
+  const stopFollowing = () => {
+    setFollowingCitizenId(null);
+    setFollowingFamilyId(null);
+  };
+  const handleToggleFollow = (citizenId: string) => (followingCitizenId === citizenId ? stopFollowing() : followCitizen(citizenId));
+  /** Someone with a life ahead of them, if there is anyone. */
+  const followSomeone = () => {
+    const others = markers.filter((m) => m[0] !== followingCitizenId);
+    const young = others.filter((m) => m[4] === "adulthood" || m[4] === "adolescence");
+    const pool = young.length > 0 ? young : others;
+    if (pool.length === 0) return;
+    if (builder.active) builder.close();
+    followCitizen(pool[Math.floor(Math.random() * pool.length)][0]);
   };
 
   const handleToggleFollowBloodline = useCallback(
@@ -1276,7 +1293,13 @@ export function App() {
               onSelectCitizenId={handleSelectCitizenId}
               onSelectSettlementId={handleSelectSettlementFromMap}
               onFpsSample={setCanvasFps}
+              worldSounds={userPrefs.worldSounds}
+              onFollowSomeone={() => (followingCitizenId ? stopFollowing() : followSomeone())}
+              onToggleSounds={() => setUserPrefs((p) => ({ ...p, worldSounds: !p.worldSounds }))}
             />
+            {followingCitizenId && !builder.active && (
+              <FollowCard citizenId={followingCitizenId} tick={clock.tick} onFollow={followCitizen} onSomeoneElse={followSomeone} onStop={stopFollowing} />
+            )}
             {activeWorld?.awakened && (
               <GuideCard
                 key={activeWorld.id}

@@ -4,6 +4,7 @@ import {
   Building2,
   ChevronDown,
   Compass,
+  Footprints,
   Grid3x3,
   Hammer,
   Layers,
@@ -17,6 +18,8 @@ import {
   Search,
   Sparkles,
   Users,
+  Volume2,
+  VolumeX,
 } from "lucide-react";
 import { ImperialCompassRose } from "./ui/ImperialFrames";
 import type { WorldMap3DHandle } from "./WorldMap3D";
@@ -95,6 +98,10 @@ interface WorldCanvasProps {
   onSelectCitizenId: (citizenId: string, coords?: { x: number; y: number }) => void;
   onSelectSettlementId: (settlementId: string) => void;
   onFpsSample?: (fps: number) => void;
+  worldSounds: boolean;
+  /** Follows someone picked at random, or stops. */
+  onFollowSomeone: () => void;
+  onToggleSounds: () => void;
 }
 
 const TILE_PX = 16;
@@ -312,6 +319,9 @@ export function WorldCanvas({
   onSelectCitizenId,
   onSelectSettlementId,
   onFpsSample,
+  worldSounds,
+  onFollowSomeone,
+  onToggleSounds,
 }: WorldCanvasProps) {
   const fpsRef = useRef<{ frames: number; lastTs: number }>({
     frames: 0,
@@ -504,12 +514,16 @@ export function WorldCanvas({
     () => (followingCitizenId ? markers.find((m) => m[0] === followingCitizenId) ?? null : null),
     [followingCitizenId, markers]
   );
+  // The dead have no marker: the camera stays where they were last seen.
+  const lastSeen = useRef<{ id: string; x: number; y: number } | null>(null);
+  if (followedMarker) lastSeen.current = { id: followedMarker[0], x: followedMarker[1], y: followedMarker[2] };
+  const follow = followingCitizenId !== null && !builder.active && lastSeen.current?.id === followingCitizenId ? lastSeen.current : null;
 
   useEffect(() => {
-    if (followedMarker) {
+    if (followedMarker && !is3d) {
       centerOnTile(followedMarker[1], followedMarker[2], 1.35);
     }
-  }, [followedMarker?.[0], followedMarker?.[1], followedMarker?.[2], centerOnTile]);
+  }, [followedMarker?.[0], followedMarker?.[1], followedMarker?.[2], centerOnTile, is3d]);
 
   // Rebuild chunked 64x64 offscreen terrain buffers (1 chunk for 64x64, 4 for 128x128, 16 for 256x256)
   useEffect(() => {
@@ -955,7 +969,7 @@ export function WorldCanvas({
             ? "#FBBF24"
             : b.building_type === "smeltery" || b.building_type === "smithy"
             ? "#F97316"
-            : b.building_type === "watchtower" || b.building_type === "barracks" || b.building_type === "gate"
+            : b.building_type === "watchtower" || ["barracks", "stable", "harbour"].includes(b.building_type) || b.building_type === "gate"
             ? "#C8453B"
             : "#CBD5E1";
         ctx.fillRect(bx, by, 7, 7);
@@ -1735,6 +1749,7 @@ export function WorldCanvas({
               ref={map3dRef}
               worldId={world.id}
               startAt={builder.active ? builder.city : null}
+              follow={follow}
               width={worldWidth}
               height={worldHeight}
               viewport={viewportSize}
@@ -2023,8 +2038,27 @@ export function WorldCanvas({
                 <button type="button" className="hud-icon-btn" onClick={() => map3dRef.current?.toggleTilt()} title="Switch between angled and top-down">
                   <Mountain size={14} />
                 </button>
+                <button
+                  type="button"
+                  className="hud-icon-btn"
+                  onClick={onToggleSounds}
+                  aria-pressed={worldSounds}
+                  title={worldSounds ? "Turn world sounds off" : "Turn world sounds on"}
+                >
+                  {worldSounds ? <Volume2 size={14} /> : <VolumeX size={14} />}
+                </button>
               </>
             )}
+            <button
+              type="button"
+              className="hud-icon-btn hud-follow"
+              onClick={onFollowSomeone}
+              disabled={markers.length === 0}
+              aria-pressed={followingCitizenId !== null}
+              title={followingCitizenId ? "Stop following" : "Follow someone and watch their life"}
+            >
+              <Footprints size={14} />
+            </button>
             <span className="hud-nav-sep" />
             <button
               type="button"

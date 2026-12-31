@@ -3,6 +3,10 @@
  * Strictly visual/client-side — never mutates SQLite or authoritative simulation state.
  */
 
+import { SOUND_GROUPS, type Volumes } from "../audio/ambience";
+import type { DayMode } from "../map3d/sky";
+import { MAP_QUALITIES, type MapQuality } from "../map3d/quality";
+
 export type ThemeId =
   | "imperial_edition"
   | "realm_awakening"
@@ -22,8 +26,13 @@ export interface UserPreferences {
   panelOpacity: number; // 0.72 .. 1.0
   reducedMotion: boolean;
   decorativeAnimations: boolean;
-  detailedBuildings: boolean; // Off for slower computers
+  mapQuality: MapQuality;
   soundAlerts: boolean; // Disabled by default
+  dayMode: DayMode;
+  weather: boolean;
+  worldSounds: boolean;
+  /** Loudness 0–1 of each kind of sound in the world. */
+  volumes: Volumes;
 }
 
 export interface LayoutPreferences {
@@ -104,8 +113,12 @@ export const DEFAULT_PREFERENCES: UserPreferences = {
   panelOpacity: 0.96,
   reducedMotion: detectReducedMotion(),
   decorativeAnimations: true,
-  detailedBuildings: true,
+  mapQuality: "auto",
   soundAlerts: false,
+  dayMode: "cycle",
+  weather: true,
+  worldSounds: true,
+  volumes: { nature: 0.5, weather: 0.5, town: 0.5, battle: 0.5 },
 };
 
 export const DEFAULT_LAYOUT: LayoutPreferences = {
@@ -117,6 +130,8 @@ export const DEFAULT_LAYOUT: LayoutPreferences = {
   fullscreenMap: false,
   compactMode: false,
 };
+
+const DAY_MODES: DayMode[] = ["cycle", "day", "evening", "night"];
 
 const VALID_THEMES = new Set<ThemeId>([
   "imperial_edition",
@@ -132,7 +147,7 @@ export function loadUserPreferences(): UserPreferences {
   try {
     const raw = window.localStorage.getItem(PREFS_KEY);
     if (!raw) return { ...DEFAULT_PREFERENCES };
-    const parsed = JSON.parse(raw) as Partial<UserPreferences>;
+    const parsed = JSON.parse(raw) as Partial<UserPreferences> & { detailedBuildings?: boolean };
     const theme =
       parsed.theme && VALID_THEMES.has(parsed.theme) ? parsed.theme : DEFAULT_PREFERENCES.theme;
     return {
@@ -140,6 +155,15 @@ export function loadUserPreferences(): UserPreferences {
       ...parsed,
       theme,
       panelOpacity: Math.max(0.72, Math.min(1.0, Number(parsed.panelOpacity ?? DEFAULT_PREFERENCES.panelOpacity))),
+      // Up to dev.10 there was only a switch for the detailed models.
+      mapQuality: parsed.mapQuality && MAP_QUALITIES.includes(parsed.mapQuality) ? parsed.mapQuality : parsed.detailedBuildings === false ? "light" : DEFAULT_PREFERENCES.mapQuality,
+      dayMode: parsed.dayMode && DAY_MODES.includes(parsed.dayMode) ? parsed.dayMode : DEFAULT_PREFERENCES.dayMode,
+      volumes: Object.fromEntries(
+        SOUND_GROUPS.map((g) => {
+          const v = Number(parsed.volumes?.[g] ?? DEFAULT_PREFERENCES.volumes[g]);
+          return [g, Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : DEFAULT_PREFERENCES.volumes[g]];
+        })
+      ) as Volumes,
     };
   } catch {
     return { ...DEFAULT_PREFERENCES };
@@ -205,7 +229,10 @@ export function applyPreferencesToDocument(prefs: UserPreferences): void {
     "data-decorative-anim",
     prefs.reducedMotion || !prefs.decorativeAnimations ? "false" : "true"
   );
-  root.setAttribute("data-detailed-buildings", prefs.detailedBuildings ? "true" : "false");
+  root.setAttribute("data-map-quality", prefs.mapQuality);
+  root.setAttribute("data-day", prefs.dayMode);
+  root.setAttribute("data-weather", prefs.weather ? "auto" : "off");
+  root.setAttribute("data-world-sounds", prefs.worldSounds ? SOUND_GROUPS.map((g) => prefs.volumes[g]).join(",") : "off");
   root.style.setProperty("--font-scale", `${prefs.fontScale / 100}`);
   root.style.setProperty("--panel-opacity", `${prefs.panelOpacity.toFixed(2)}`);
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { PERSON_PARTS, personModel } from "./detailedPeople";
-import { ACT, SPECIES, citizenLook, soldierLook } from "./people";
+import { ACT, SPECIES, citizenLook, SADDLE, soldierLook } from "./people";
 
 const look = (id: string, species = "human", stage = "adulthood", action = "idle", afloat = false) => citizenLook(id, species, stage, action, "#38BDF8", afloat);
 
@@ -31,6 +31,8 @@ describe("people of the 3D map", () => {
   it("arms each kind of soldier, and raiders by default", () => {
     expect(soldierLook("a|0", "archer", "#fff", false).tools).toEqual(["bow"]);
     expect(soldierLook("a|0", "spearman", "#fff", true).act).toBe("fight");
+    expect(soldierLook("a|0", "horseman", "#fff", false)).toMatchObject({ act: "ride", lift: SADDLE });
+    expect(soldierLook("a|0", "horseman", "#fff", true, true)).toMatchObject({ act: "fight", lift: undefined });
     expect(soldierLook("a|0", "raider", "#fff", false).body).toBe("human:raider");
     expect(soldierLook("a|0", "trebuchet", "#fff", false).body).toBe("human:raider");
   });
@@ -41,7 +43,7 @@ describe("people of the 3D map", () => {
     const actions = ["idle", "craft", "farm_work", "gather_timber", "gather_stone", "gather_clay", "gather_food", "trade", "trade_travel", "build", "learn", "cast_spell", "hunt", "combat"];
     for (const s of SPECIES) for (const sex of ["female", "male", "neutral"]) for (const stage of ["infancy", "adulthood", "elderhood"])
       for (let i = 0; i < 120; i += 1) add(citizenLook(`c-${i}`, s, stage, actions[i % actions.length], "#fff", i % 5 === 0, sex));
-    for (const unit of ["spearman", "archer", "swordsman", "raider"]) for (let i = 0; i < 40; i += 1) add(soldierLook(`a|${i}`, unit, "#fff", false));
+    for (const unit of ["spearman", "archer", "swordsman", "horseman", "raider"]) for (let i = 0; i < 40; i += 1) add(soldierLook(`a|${i}`, unit, "#fff", false));
     expect([...parts].filter((p) => !personModel(p))).toEqual([]);
     expect(PERSON_PARTS.filter((p) => !parts.has(p))).toEqual([]);
   });

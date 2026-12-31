@@ -12,11 +12,13 @@ export interface GroundField {
   res: number;
   cols: number;
   rows: number;
-  /** RGBA: closeness to a dirt road, to a paved road, trodden ground, unused. */
+  /** RGBA: closeness to a dirt road, to a paved road, trodden ground, lamplight after dark. */
   data: Uint8Array;
+  /** Where street lamps stand. */
+  lamps: Point[];
 }
 
-type Point = [number, number];
+export type Point = [number, number];
 
 /** Rounds a tile path into a flowing line, keeping its ends (Chaikin corner cutting). */
 export function smoothPath(points: Point[], rounds = 2, ease = 0): Point[] {
@@ -124,10 +126,20 @@ export function buildGround(
     stroke(pts, r.road_type === "stone_road" ? 1 : 0, r.status === "damaged" ? 0.06 : 0);
   }
 
+  const lamps: Point[] = [];
+  const lamp = (x: number, y: number) => {
+    if (x < 0.1 || y < 0.1 || x > width - 0.1 || y > height - 0.1 || lamps.some(([a, b]) => Math.hypot(a - x, b - y) < 0.55)) return;
+    lamps.push([x, y]);
+    disc(x, y, 0, 3, 0.95);
+  };
   const towns = new Map(settlements.filter((s) => s.status !== "abandoned").map((s) => [s.id, s]));
   for (const s of towns.values()) {
     const paved = s.tier === "town" || s.tier === "city";
     const r = SQUARE[s.tier] ?? 0.6;
+    if (s.tier !== "encampment") {
+      const n = paved ? 6 : 3;
+      for (let i = 0; i < n; i += 1) lamp(s.x + 0.5 + Math.sin(((i + 0.5) / n) * Math.PI * 2) * (r + 0.12), s.y + 0.5 + Math.cos(((i + 0.5) / n) * Math.PI * 2) * (r + 0.12));
+    }
     disc(s.x + 0.5, s.y + 0.5, r * 1.25, 2, 1.1);
     if (paved) {
       disc(s.x + 0.5, s.y + 0.5, r - 0.2, 1, REACH);
@@ -139,10 +151,15 @@ export function buildGround(
     if (!s || b.status === "abandoned" || LANELESS.has(b.building_type)) continue;
     disc(b.x + 0.5, b.y + 0.5, 0.3, 2, 0.5);
     if ((b.x === s.x && b.y === s.y) || Math.max(Math.abs(b.x - s.x), Math.abs(b.y - s.y)) > 12) continue;
+    if (b.status !== "under_construction" && b.building_type !== "farm_plot") {
+      // One beside every front door.
+      const [fx, fy] = FRONT[facing(b.x, b.y, s.x, s.y)];
+      lamp(b.x + 0.5 + fx * 0.47 + fy * 0.33, b.y + 0.5 + fy * 0.47 - fx * 0.33);
+    }
     const paved = (s.tier === "town" || s.tier === "city") && b.building_type !== "farm_plot" && b.building_type !== "temporary_shelter";
     stroke(smoothPath(lane(b.x, b.y, s.x, s.y)), paved ? 1 : 0, paved ? 0.09 : 0.05);
   }
-  return { res, cols, rows, data };
+  return { res, cols, rows, data, lamps };
 }
 
 /** Tiles from the middle of the nearest road or street; REACH when there is none close by. */

@@ -31,9 +31,14 @@ import { buildGround, facing, roadDistance, REACH, type GroundField } from "./gr
 import { modelMaterial, smokeMaterial, GROUND_GLSL, NOISE_GLSL } from "./materials";
 import {
   beastGeometry, drakeGeometry, farFirGeometry, farOakGeometry, firGeometry, fishGeometry, flowerGeometry, monsterGeometry, oakGeometry, rockGeometry, slimeGeometry, tuftGeometry, wagonGeometry,
+  shipGeometry,
 } from "./nature";
+import { LEVELS, LEVEL_OF, Pace, type MapQuality } from "./quality";
 import { BUILDS, FLOOR_GUARDIANS, Herd, type CreatureSpec } from "./creatures";
 import { citizenLook, soldierLook, Crowd, PERSON_HEIGHT, type PersonSpec } from "./people";
+import { skyAt, hourFor, type Sky } from "./sky";
+import { Fall, WEATHER, SPELL_MS, isWeather, weatherFor, type WeatherLook } from "./weather";
+import type { Surroundings } from "../audio/ambience";
 import { box, merge, paint, tube, untinted } from "./primitives";
 import {
   buildHeightField,
@@ -101,6 +106,18 @@ const MAX_TILT = 1.33;
 
 const bannerGeometry = () =>
   merge([...untinted([box(0.018, 0.74, 0.018, 0, 0, 0, "#4A3322")]), box(0.26, 0.17, 0.008, 0.138, 0.55, 0, ["#FFFFFF", "cloth"]), ...untinted([paint(new THREE.OctahedronGeometry(0.022).translate(0, 0.76, 0), "#E2B344")])]);
+/** A post with a lantern; the head burns once it gets dark. */
+const LAMP_HEAD = 0.335;
+const lampGeometry = () =>
+  merge(untinted([
+    box(0.018, 0.32, 0.018, 0, 0, 0, ["#3B2E25", "beam"]), box(0.05, 0.018, 0.05, 0, 0, 0, ["#77716A", "stone"]),
+    box(0.034, 0.042, 0.034, 0, LAMP_HEAD - 0.02, 0, ["#FFC56B", "glow"]), box(0.05, 0.01, 0.05, 0, LAMP_HEAD + 0.022, 0, "#2E2723"),
+  ]));
+/** The sky moves on once the sun has travelled this far (radians); shadows are redrawn with it. */
+const SUN_STEP = 0.013;
+/** Weather is only drawn while the camera is this close; further out it thins to nothing. */
+const WEATHER_FADE = [46, 74];
+const DISASTER_WEATHER: Record<string, keyof typeof WEATHER> = { deep_winter_freeze: "snow", regional_drought: "clear", leyline_mana_surge: "storm", brush_wildfire: "clear" };
 const gemGeometry = () => paint(new THREE.OctahedronGeometry(0.17).scale(1, 1.35, 1).translate(0, 0.32, 0), "#FFFFFF");
 
 /** How big each creature stands and which body it has. */
@@ -113,6 +130,15 @@ const MONSTERS: Record<string, [kind: "brute" | "slime" | "drake", scale: number
   ruin_wraith: ["slime", 1.3], gale_wyvern: ["drake", 1.2], ember_drake: ["drake", 1.45], ancient_ley_guardian: ["brute", 1.6],
   sylvan_briarwarden: ["brute", 1.5], abyssal_stoneback: ["brute", 1.4], archon_of_ash: ["brute", 1.5], riftweaver_tempest: ["brute", 1.6], crowned_aether_sovereign: ["brute", 1.7],
 };
+/** Simple shapes for what soldiers ride and sail in. */
+const MOUNTS: Record<string, [kind: "hunter" | "ship", scale: number]> = { war_horse: ["hunter", 1.32], war_ship: ["ship", 1.05] };
+const HORSES = ["#7A4A2C", "#4A2F20", "#9A6A44", "#2E2622", "#B9B2A6"];
+/** Height of a deck above the water. */
+const DECK = 0.034;
+/** The middle of the ship lies this far ahead of its captain. */
+const HELM = 0.31;
+/** Where a crew stands: the captain in the stern, the others along the deck. */
+const CREW: Array<[number, number]> = [[0, 0], [-0.065, 0.5], [0.065, 0.43], [-0.07, 0.19], [0.07, 0.12]];
 const CROPS: Record<string, [kind: "sprout" | "grain", height: number, color: string]> = {
   planted: ["sprout", 0.035, "#9CC25A"], growing: ["sprout", 0.085, "#5C9A41"], ready: ["grain", 0.19, "#E8BE4E"], withered: ["grain", 0.1, "#8A7350"],
 };
@@ -221,7 +247,36 @@ export class WorldScene {
   private readonly camera = new THREE.PerspectiveCamera(38, 1, 0.1, 2000);
   private readonly controls: MapControls;
   private readonly sun = new THREE.DirectionalLight("#FFF1D6", 2.5);
+  private readonly ambient = new THREE.HemisphereLight("#DCEBFF", "#6B5A45", 1.55);
+  private readonly haze = new THREE.FogExp2("#AEB8BE", 0);
+  private readonly rain: Fall;
+  private readonly snowfall: Fall;
+  private readonly halos: THREE.Points;
+  private readonly lamps: Swarm;
+  private dayMode = "cycle";
+  private weatherMode = "auto";
+  private readonly openedAt = performance.now();
+  private worldNumber = 0;
+  private stormZones: Array<{ x: number; y: number; r: number; kind: keyof typeof WEATHER }> = [];
+  private sky: Sky = skyAt(13);
+  private hour = 13;
+  /** The weather as it shows now; it eases towards what the place calls for. */
+  private readonly look: WeatherLook = { ...WEATHER.clear };
+  private snowOnGround = 0;
+  private flash = { next: 0, at: -1e9, count: 0 };
+  private readonly sunAt = new THREE.Vector3(-0.85, 0.95, 0.35).normalize();
+  private built: BuildingData[] = [];
+  private readonly shade = new THREE.Color();
+  /** Whom the camera travels with, and the tile they are on when they are not drawn themselves. */
+  private follow: { id: string; x: number; y: number } | null = null;
+  private followRests = 0;
+  private veil = "";
   private readonly uniforms = {
+    uNight: { value: 0 },
+    uSnow: { value: 0 },
+    uWet: { value: 0 },
+    uClouds: { value: 0 },
+    uDaylight: { value: 1 },
     uOverlay: { value: null as THREE.Texture | null },
     uTiles: { value: new THREE.Vector2(64, 64) },
     uNatural: { value: 1 },
@@ -292,6 +347,7 @@ export class WorldScene {
   private readonly tileLine: THREE.LineLoop;
   private readonly buildingLine: THREE.LineLoop;
   private readonly beam: THREE.Mesh;
+  private readonly footRing: THREE.Mesh;
   private readonly settlementRing: THREE.Mesh;
   /** Floats over the labyrinth tower and slowly turns. */
   private readonly crystal: THREE.Mesh;
@@ -317,6 +373,10 @@ export class WorldScene {
   private readonly ghostLooks: Record<string, { geometry: THREE.BufferGeometry; material: THREE.MeshLambertMaterial }> = {};
   private readonly asked = new Set<string>();
   private detailOn = true;
+  private quality: MapQuality = "auto";
+  /** Which of LEVELS is drawn now. */
+  private level = 0;
+  private readonly pace = new Pace();
   private gone = false;
   private sceneryAt = { x: Infinity, z: Infinity, near: false };
   /** The labyrinth, once found, stands in a clearing; `gate` is the way its door looks. */
@@ -354,7 +414,8 @@ export class WorldScene {
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.shadowMap.autoUpdate = false;
 
-    this.scene.add(new THREE.HemisphereLight("#DCEBFF", "#6B5A45", 1.55));
+    this.scene.add(this.ambient);
+    this.scene.fog = this.haze;
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(2048, 2048);
     this.scene.add(this.sun, this.sun.target);
@@ -372,6 +433,10 @@ export class WorldScene {
     this.cottages = COTTAGES.map((make) => new Swarm(this.scene, make(), this.solid, true));
     this.crops = { sprout: new Swarm(this.scene, cropGeometry("sprout"), this.solid, false), grain: new Swarm(this.scene, cropGeometry("grain"), this.solid, true) };
     this.smoke = new Swarm(this.scene, paint(new THREE.IcosahedronGeometry(0.06, 1), "#FFFFFF"), smokeMaterial(this.uniforms), false);
+    this.lamps = new Swarm(this.scene, lampGeometry(), this.solid, false);
+    this.halos = this.makeHalos();
+    this.rain = new Fall(this.scene, "rain", 2600);
+    this.snowfall = new Fall(this.scene, "snow", 2200);
     this.tents = new Swarm(this.scene, tentGeometry(), this.solid, true);
     this.buildings = Object.fromEntries(
       Object.keys(BUILDING_MODELS).map((t) => [t, new Swarm(this.scene, buildingGeometry(t), this.solid, true)])
@@ -380,12 +445,12 @@ export class WorldScene {
     // Legal spots and ghost ignore depth, so hills never hide where you can build.
     this.spots = new THREE.InstancedMesh(
       new THREE.PlaneGeometry(0.9, 0.9).rotateX(-Math.PI / 2),
-      new THREE.MeshBasicMaterial({ color: "#6BE38A", transparent: true, opacity: 0.3, depthTest: false }),
+      new THREE.MeshBasicMaterial({ color: "#6BE38A", transparent: true, opacity: 0.3, depthTest: false, fog: false }),
       MAX_SPOTS
     );
     this.line = new THREE.InstancedMesh(
       new THREE.BoxGeometry(0.8, 0.3, 0.8).translate(0, 0.15, 0),
-      new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.6, depthTest: false }),
+      new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.6, depthTest: false, fog: false }),
       MAX_LINE
     );
     this.line.setColorAt(0, new THREE.Color());
@@ -430,14 +495,15 @@ export class WorldScene {
     this.herd = new Herd(
       this.scene,
       this.uniforms,
-      Object.fromEntries(Object.entries({ ...BEASTS, ...MONSTERS }).map(([kind, [shape, scale]]) => [kind, { shape, scale }])),
+      Object.fromEntries(Object.entries({ ...BEASTS, ...MONSTERS, ...MOUNTS }).map(([kind, [shape, scale]]) => [kind, { shape, scale }])),
       {
         grazer: () => beastGeometry("grazer").rotateY(-Math.PI / 2), hunter: () => beastGeometry("hunter").rotateY(-Math.PI / 2), fish: () => fishGeometry().rotateY(-Math.PI / 2),
-        brute: monsterGeometry, slime: slimeGeometry, drake: drakeGeometry,
+        ship: shipGeometry, brute: monsterGeometry, slime: slimeGeometry, drake: drakeGeometry,
       },
       this.pawn,
       () => this.invalidate()
     );
+    this.herd.leader = (id) => this.crowd.positionOf("armies", id);
 
     this.hoverLine = this.makeTileLine("#FFFFFF", 0.75);
     this.tileLine = this.makeTileLine("#5DE4F5", 1);
@@ -455,7 +521,11 @@ export class WorldScene {
       new THREE.MeshStandardMaterial({ color: "#C68BFF", emissive: "#7A2FD0", emissiveIntensity: 0.4, roughness: 0.2, flatShading: true })
     );
     this.crystal.castShadow = true;
-    for (const o of [this.beam, this.settlementRing, this.crystal]) {
+    this.footRing = new THREE.Mesh(
+      new THREE.TorusGeometry(0.115, 0.005, 6, 40).rotateX(Math.PI / 2),
+      new THREE.MeshBasicMaterial({ color: "#FFD36B", transparent: true, opacity: 0.9, fog: false })
+    );
+    for (const o of [this.beam, this.settlementRing, this.crystal, this.footRing]) {
       o.visible = false;
       this.scene.add(o);
     }
@@ -491,7 +561,7 @@ export class WorldScene {
           "#include <common>",
           `#include <common>
           varying vec3 vLand; varying vec3 vUp;
-          uniform sampler2D uOverlay; uniform vec2 uTiles; uniform float uNatural, uPeak, uMuted;
+          uniform sampler2D uOverlay; uniform vec2 uTiles; uniform float uNatural, uPeak, uMuted, uNight, uSnow, uWet, uClouds, uTime;
           #define REACH ${REACH.toFixed(2)}
           ${NOISE_GLSL}${GROUND_GLSL}`
         )
@@ -514,8 +584,24 @@ export class WorldScene {
           // Quieten the landscape when borders or trade lines are the subject.
           ground = mix(ground, vec3(dot(ground, vec3(0.3, 0.59, 0.11))) * 0.62, uMuted);
           if (uNatural > 0.5 && vLand.y > 0.0) ground = paveGround(ground, tile, vMapUv);
+          ground *= 1.0 - 0.24 * uWet * uNatural;
+          vec4 trodden = texture2D(uGround, vMapUv); // feet and wheels keep the ways half clear
+          ground = mix(ground, vec3(0.84, 0.88, 0.94) * (0.9 + 0.12 * grain), uNatural * uSnow * (1.0 - 0.55 * smoothstep(0.55, 0.8, max(trodden.r, trodden.g))) * smoothstep(0.25, 0.6, grain * 0.5 + uSnow * 0.55) * (1.0 - smoothstep(0.25, 0.55, slope)));
+          // Shadows of passing clouds.
+          float cloud = vnoise(tile * 0.11 + vec2(uTime * 0.035, uTime * 0.012)) * 0.65 + vnoise(tile * 0.27 + vec2(uTime * 0.05, 3.0)) * 0.35;
+          ground *= 1.0 - uNatural * uClouds * smoothstep(0.42, 0.68, cloud);
           vec4 over = texture2D(uOverlay, vMapUv);
           diffuseColor.rgb *= mix(ground, over.rgb, over.a);`
+        )
+        .replace(
+          "#include <emissivemap_fragment>",
+          `#include <emissivemap_fragment>
+          // Pools of lamplight.
+          if (uNight > 0.0) {
+            float lamp = texture2D(uGround, vMapUv).a;
+            lamp *= lamp * (0.92 + 0.08 * vnoise(vec2(uTime * 5.0, floor(vMapUv.x * uTiles.x) * 3.0)));
+            totalEmissiveRadiance += diffuseColor.rgb * vec3(1.0, 0.58, 0.24) * lamp * uNight * uNatural * 1.9;
+          }`
         );
     };
     return mat;
@@ -554,10 +640,156 @@ export class WorldScene {
     return mat;
   }
 
+  /** The glow around lamps and forges. */
+  private makeHalos(): THREE.Points {
+    const mat = new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+      uniforms: { uNight: this.uniforms.uNight, uTime: this.uniforms.uTime, uPixels: { value: 1000 } },
+      vertexShader: `uniform float uNight, uTime, uPixels; varying float vOn;
+        void main() { gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+          float size = uPixels * 0.62 / gl_Position.w; gl_PointSize = max(2.5, size);
+          vOn = uNight * (0.88 + 0.12 * sin(uTime * 7.0 + position.x * 31.0) * sin(uTime * 4.3 + position.z * 17.0)) * min(1.0, 0.45 + size / 14.0); }`,
+      fragmentShader: `varying float vOn; void main() { float d = 1.0 - min(1.0, length(gl_PointCoord - 0.5) * 2.0);
+          gl_FragColor = vec4(vec3(1.0, 0.62, 0.26) * (d * d * d * 0.75 + smoothstep(0.75, 1.0, d) * 0.5) * vOn, 1.0); }`,
+    });
+    const points = new THREE.Points(new THREE.BufferGeometry(), mat);
+    points.frustumCulled = false;
+    points.renderOrder = 2;
+    points.visible = false;
+    this.scene.add(points);
+    return points;
+  }
+
+  // ── Sky and weather ──────────────────────────────────────────────────────
+
+  /** `day`: cycle, day, evening, night or an hour. `weather`: auto, off or one kind. */
+  setSky(day: string, weather: string): void {
+    this.dayMode = day;
+    this.weatherMode = weather;
+    this.shadowSpan.half = 0;
+    this.invalidate();
+  }
+
+  setWorldWeather(worldId: string, disasters: Array<{ disaster_type: string; x: number; y: number; radius: number; status: string }>): void {
+    this.worldNumber = hashString(worldId) % 100000;
+    this.stormZones = disasters
+      .filter((d) => d.status === "active" && d.disaster_type in DISASTER_WEATHER)
+      .map((d) => ({ x: d.x, y: d.y, r: d.radius + 2, kind: DISASTER_WEATHER[d.disaster_type] }));
+  }
+
+  private weatherHere(now: number): WeatherLook {
+    if (this.weatherMode === "off" || this.uniforms.uNatural.value < 0.5 || this.uniforms.uMuted.value > 0) return WEATHER.clear;
+    if (isWeather(this.weatherMode)) return WEATHER[this.weatherMode];
+    if (!this.animate) return WEATHER.clear;
+    const { width, height } = this.hf!;
+    const x = THREE.MathUtils.clamp(Math.floor(this.controls.target.x + width / 2), 0, width - 1);
+    const y = THREE.MathUtils.clamp(Math.floor(this.controls.target.z + height / 2), 0, height - 1);
+    const zone = this.stormZones.find((z) => Math.hypot(z.x - x, z.y - y) <= z.r);
+    if (zone) return WEATHER[zone.kind];
+    const tile = this.tiles[y * width + x];
+    return tile ? WEATHER[weatherFor(tile, this.worldNumber, Math.floor((now - this.openedAt) / SPELL_MS))] : WEATHER.clear;
+  }
+
+  /** Eases the light and the weather towards what this hour and this place call for. */
+  private updateSky(dt: number, now: number, distance: number): void {
+    // Maps of numbers stay in plain daylight, where their colours can be trusted.
+    const plain = this.uniforms.uNatural.value < 0.5 || this.uniforms.uMuted.value > 0;
+    this.hour = plain ? 13 : hourFor(this.dayMode, now - this.openedAt, this.animate);
+    const sky = skyAt(this.hour);
+    this.sky = sky;
+    const want = this.weatherHere(now);
+    const { look } = this;
+    const ease = dt > 0 ? 1 - Math.exp(-dt / 2.2) : 1;
+    for (const k of Object.keys(look) as Array<keyof WeatherLook>) look[k] += (want[k] - look[k]) * ease;
+    const seen = 1 - THREE.MathUtils.smoothstep(distance, WEATHER_FADE[0], WEATHER_FADE[1]);
+    // Snow lies for a while after it has stopped falling.
+    this.snowOnGround += (look.snow - this.snowOnGround) * (dt > 0 ? 1 - Math.exp(-dt / (look.snow > this.snowOnGround ? 14 : 30)) : 1);
+
+    let bolt = 0;
+    if (dt > 0 && look.thunder > 0.6 && seen > 0.3) {
+      if (now > this.flash.next) {
+        if (this.flash.next > 0) {
+          this.flash.at = now;
+          this.flash.count += 1;
+        }
+        this.flash.next = now + 7000 + Math.random() * 14000;
+      }
+      // One soft swell of light, never a flicker.
+      const since = (now - this.flash.at) / 1000;
+      bolt = since < 0.9 ? Math.min(1, since / 0.09) * Math.exp(-Math.max(0, since - 0.09) * 5) : 0;
+    } else if (look.thunder < 0.5) this.flash.next = 0;
+
+    const gloom = look.gloom * seen;
+    this.sun.color.setRGB(...sky.light, THREE.SRGBColorSpace);
+    this.sun.intensity = sky.lightPower * (1 - 0.72 * gloom);
+    this.ambient.color.setRGB(...sky.above, THREE.SRGBColorSpace).lerp(this.shade.setRGB(0.52, 0.56, 0.62), gloom * 0.45 * (1 - sky.night));
+    this.ambient.groundColor.setRGB(...sky.below, THREE.SRGBColorSpace);
+    this.ambient.intensity = sky.ambientPower * (1 - 0.1 * gloom) + bolt * 1.5;
+    const daylight = THREE.MathUtils.clamp((sky.lightPower * 0.55 + sky.ambientPower) / 2.9, 0.3, 1);
+    this.uniforms.uDaylight.value = daylight;
+    // Lamps are also lit under a black sky.
+    this.uniforms.uNight.value = Math.max(sky.night, gloom > 0.75 ? (gloom - 0.75) * 1.6 : 0);
+    this.uniforms.uWet.value = look.rain * seen;
+    this.uniforms.uSnow.value = this.snowOnGround * seen;
+    this.uniforms.uClouds.value = this.weatherMode === "off" || !this.animate ? 0 : (0.16 + 0.12 * look.gloom) * (1 - sky.night);
+    this.haze.density = ((look.fog * 0.62) / Math.max(4, distance)) * seen;
+    this.haze.color.setRGB(0.6, 0.65, 0.7).lerp(this.shade.setRGB(0.68, 0.5, 0.3), look.dust).multiplyScalar(0.14 + 0.86 * daylight * daylight);
+    const pixels = this.renderer.domElement.height / (2 * Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)));
+    const target = this.controls.target;
+    this.rain.update(look.rain * seen, target, distance, now / 1000, look.wind, 0.35 + 0.65 * daylight, pixels);
+    this.snowfall.update(look.snow * seen, target, distance, now / 1000, look.wind, 0.4 + 0.6 * daylight, pixels);
+    this.halos.visible = this.uniforms.uNight.value > 0.02;
+    (this.halos.material as THREE.ShaderMaterial).uniforms.uPixels.value = pixels;
+
+    const [r, g, b] = sky.back;
+    const veil = `rgba(${Math.round(r * 255)},${Math.round(g * 255)},${Math.round(b * 255)},${sky.backAlpha.toFixed(2)})`;
+    if (veil !== this.veil) {
+      this.veil = veil;
+      this.canvas.parentElement!.style.backgroundColor = veil;
+    }
+  }
+
+  /** What there is to hear around the spot the camera looks at. */
+  surroundings(): Surroundings | null {
+    const hf = this.hf;
+    if (!hf) return null;
+    const distance = this.camera.position.distanceTo(this.controls.target);
+    const [cx, cy] = [this.controls.target.x + hf.width / 2, this.controls.target.z + hf.height / 2];
+    const reach = THREE.MathUtils.clamp(distance * 0.45, 4, 14);
+    const count = { land: 0, forest: 0, water: 0, cold: 0 };
+    for (let y = Math.max(0, Math.floor(cy - reach)); y <= Math.min(hf.height - 1, cy + reach); y += 1) {
+      for (let x = Math.max(0, Math.floor(cx - reach)); x <= Math.min(hf.width - 1, cx + reach); x += 1) {
+        const t = this.tiles[y * hf.width + x];
+        if (!t) continue;
+        count.land += 1;
+        if (t.biome === "forest") count.forest += 1;
+        if (t.biome === "water") count.water += 1;
+        if (t.temperature < 0.25 || t.seasonal_condition === "freezing") count.cold += 1;
+      }
+    }
+    const by = (x: number, y: number) => Math.max(0, 1 - Math.hypot(x + 0.5 - cx, y + 0.5 - cy) / (reach * 1.5));
+    let [town, work, battle] = [0, 0, 0];
+    for (const s of this.settlements) if (s.status !== "abandoned") town += by(s.x, s.y) * Math.min(1, s.resident_count / 45);
+    for (const b of this.built) {
+      if (b.status === "under_construction") work += by(b.x, b.y) * 0.5;
+      else if (b.building_type === "smithy" || b.building_type === "smeltery") work += by(b.x, b.y) * 0.45;
+    }
+    for (const a of this.armies) if (a.status === "fighting") battle += by(a.x, a.y) * Math.min(1, 0.35 + a.count / 30);
+    const seen = 1 - THREE.MathUtils.smoothstep(distance, WEATHER_FADE[0], WEATHER_FADE[1]);
+    const n = Math.max(1, count.land);
+    return {
+      near: 1 - THREE.MathUtils.clamp((distance - 5) / 60, 0, 1), night: this.sky.night,
+      forest: Math.min(1, (count.forest / n) * 1.6), water: Math.min(1, (count.water / n) * 1.8), cold: count.cold / n,
+      town: Math.min(1, town), work: Math.min(1, work), battle: Math.min(1, battle),
+      rain: this.look.rain * seen, snow: this.look.snow * seen, wind: this.look.wind * (0.4 + 0.6 * seen),
+      flashes: this.flash.count, dawnOrDusk: this.dayMode === "cycle" && ((this.hour > 6 && this.hour < 7) || (this.hour > 18 && this.hour < 19)),
+    };
+  }
+
   private makeTileLine(color: string, opacity: number): THREE.LineLoop {
     const geo = new THREE.BufferGeometry();
     geo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(16 * 3), 3));
-    const line = new THREE.LineLoop(geo, new THREE.LineBasicMaterial({ color, transparent: true, opacity, depthTest: false }));
+    const line = new THREE.LineLoop(geo, new THREE.LineBasicMaterial({ color, transparent: true, opacity, depthTest: false, fog: false }));
     line.frustumCulled = false;
     line.renderOrder = 5;
     line.visible = false;
@@ -595,8 +827,31 @@ export class WorldScene {
       .catch((err) => console.warn(`The simple model stays for ${key}.`, err));
   }
 
-  /** Detailed buildings close to the camera, or the simple ones everywhere for slower computers. */
-  setDetailed(on: boolean): void {
+  /** Rich or light; on "auto" the map starts rich and draws less once the computer cannot keep up. */
+  setQuality(quality: MapQuality): void {
+    if (quality === this.quality) return;
+    this.quality = quality;
+    this.setLevel(quality === "auto" ? 0 : LEVEL_OF[quality]);
+  }
+
+  private setLevel(level: number): void {
+    this.pace.restart();
+    if (level === this.level) return;
+    this.level = level;
+    const { shadows, detailed } = LEVELS[level];
+    this.sun.castShadow = shadows > 0;
+    if (shadows > 0) this.sun.shadow.mapSize.set(shadows, shadows);
+    this.sun.shadow.map?.dispose();
+    this.sun.shadow.map = null;
+    this.shadowSpan.half = 0;
+    this.sceneryAt.x = Infinity;
+    this.setDetailed(detailed);
+    const size = this.renderer.getSize(new THREE.Vector2());
+    this.resize(size.x, size.y);
+  }
+
+  /** Detailed buildings close to the camera, or the simple ones everywhere. */
+  private setDetailed(on: boolean): void {
     if (on === this.detailOn) return;
     this.detailOn = on;
     this.crowd.setDetailed(on);
@@ -763,6 +1018,7 @@ export class WorldScene {
     const hf = this.hf;
     if (!hf) return;
     this.settlements = settlements;
+    this.built = showInfra ? buildings : [];
     this.selectedSettlementId = selectedSettlementId;
 
     this.settleGround(settlements, showInfra ? buildings : [], roads);
@@ -789,6 +1045,18 @@ export class WorldScene {
     const decor = natural && !muted ? scatterDecor(this.tiles, hf.width, blocked, 12000) : { rocks: [], tufts: [], flowers: [] };
 
     const field = this.updateGround(settlements, showInfra ? buildings : [], roads);
+    this.lamps.begin(field.lamps.length);
+    const glows: number[] = [];
+    for (const [lx, ly] of field.lamps) {
+      const [x, y, z] = this.ground(lx, ly);
+      if (surfaceHeight(hf, lx, ly) <= 0) continue;
+      this.lamps.add(x, y, z, 1, 0, "#FFFFFF");
+      glows.push(x, y + LAMP_HEAD, z);
+    }
+    this.lamps.end();
+    this.halos.geometry.dispose();
+    this.halos.geometry = new THREE.BufferGeometry();
+    this.halos.geometry.setAttribute("position", new THREE.Float32BufferAttribute(glows, 3));
     const centres = new Set(settlements.map((s) => s.y * hf.width + s.x));
     // Background dwellings make way for real buildings.
     const built = new Set(
@@ -838,13 +1106,14 @@ export class WorldScene {
         const home = settlements.find((s) => s.id === b.settlement_id);
         // Fronts face the way into town, with a little wobble so they look settled rather than stamped.
         let rot = (home ? facing(b.x, b.y, home.x, home.y) : 0) * (Math.PI / 2) + (hash01(seed, 4) - 0.5) * 0.12;
+        if (b.building_type === "harbour") rot = this.towardsWater(b.x, b.y) ?? rot;
         let [dx, dz, scale] = [0, 0, 1];
         if (centres.has(b.y * hf.width + b.x)) {
           // The heart of a settlement has its own landmark, so buildings there line the square.
           const a = hash01(seed, 7) * Math.PI * 2;
           const r = (HEART[home?.tier ?? "hamlet"] ?? 0.4) + 0.36;
           [dx, dz, scale] = [Math.sin(a) * r, Math.cos(a) * r, 0.7];
-          rot = a + Math.PI;
+          if (b.building_type !== "harbour") rot = a + Math.PI;
         }
         const top = model.height * scale;
         if (b.status === "under_construction") {
@@ -994,39 +1263,60 @@ export class WorldScene {
     this.selectedArmyId = selectedId;
     this.armyPos.clear();
     const people: PersonSpec[] = [];
+    const mounts: CreatureSpec[] = [];
     const used = new Map<string, number>();
     for (const a of armies) {
       // Armies gather just outside a city's centre, and side by side when they share a tile.
       const at = `${a.x},${a.y}`;
       const nth = used.get(at) ?? 0;
       used.set(at, nth + 1);
-      const inTown = this.settlements.some((s) => s.x === a.x && s.y === a.y);
+      const inTown = !a.at_sea && this.settlements.some((s) => s.x === a.x && s.y === a.y);
       const cx = a.x + 0.5 + (inTown ? 1.35 : 0) + nth * 0.9;
       const cy = a.y + 0.5 + (inTown ? 1.35 : 0);
-      const n = Math.min(16, a.count);
-      const row = Math.ceil(Math.sqrt(n));
+      const color = a.side === "raiders" || a.foe ? "#8E2A22" : a.ai ? (this.realmColors.get(a.home_settlement_id) ?? "#7C838E") : "#3F6FB0";
+      // Horses need more room than people; a crew shares its ship.
+      const mounted = !a.at_sea && (a.units?.horseman ?? 0) > 0;
+      const [gapX, gapY] = mounted ? [0.23, 0.34] : [0.17, 0.17];
       // Everyone faces the nearest enemy, or the way they are heading.
       const foes = armies.filter((o) => o.side !== a.side || (o.id !== a.id && a.status === "fighting" && o.status === "fighting" && o.home_settlement_id !== a.home_settlement_id));
       const foe = foes.sort((p, q) => Math.hypot(p.x - a.x, p.y - a.y) - Math.hypot(q.x - a.x, q.y - a.y))[0];
       const [lookX, lookY] = foe && Math.hypot(foe.x - a.x, foe.y - a.y) < 6 ? [foe.x, foe.y] : [a.post_x, a.post_y];
       const face = lookX === a.x && lookY === a.y ? 0 : Math.atan2(lookX - a.x, lookY - a.y);
+      // A second and a third ship sail beside the first where there is water for them.
+      const [fc, fs] = [Math.cos(face), Math.sin(face)];
+      const deep = (side: number, ahead: number) => meshHeight(this.hf!, cx + side * fc + ahead * fs, cy - side * fs + ahead * fc) < 0;
+      const berths = [0, ...[-0.62, 0.62].filter((side) => deep(side, 0) && deep(side, -0.95))];
+      const fleet = a.at_sea ? Math.min(berths.length, Math.ceil(a.count / 12)) : 0;
+      const n = Math.min(fleet ? fleet * CREW.length : mounted ? 12 : 16, a.count);
+      const row = Math.ceil(Math.sqrt(n));
       const roster = a.side === "raiders" ? [["raider", a.count] as const] : Object.entries(a.units).filter(([, k]) => k > 0);
       const total = roster.reduce((sum, [, k]) => sum + k, 0) || 1;
       for (let i = 0; i < n; i += 1) {
         // Show each kind of soldier in proportion: spears in front, bows behind.
         let left = ((i + 0.5) / n) * total;
         const unit = (roster.find(([, k]) => (left -= k) <= 0) ?? roster[roster.length - 1] ?? ["spearman"])[0];
-        const ox = ((i % row) - (row - 1) / 2) * 0.17;
-        const oy = ((row - 1) / 2 - Math.floor(i / row)) * 0.17;
+        const ship = Math.floor(i / CREW.length);
+        const ox = fleet ? berths[ship] : ((i % row) - (row - 1) / 2) * gapX;
+        const oy = fleet ? (ship ? -0.5 : 0) - HELM : ((row - 1) / 2 - Math.floor(i / row)) * gapY;
         const [c, s] = [Math.cos(face), Math.sin(face)];
         const id = `${a.id}|${i}`;
         people.push({
           id, tx: cx + ox * c + oy * s, ty: cy - ox * s + oy * c, roam: 0, face,
-          ...soldierLook(id, unit, a.side === "raiders" || a.foe ? "#8E2A22" : a.ai ? (this.realmColors.get(a.home_settlement_id) ?? "#7C838E") : "#3F6FB0", a.status === "fighting"),
+          ...soldierLook(id, unit, color, a.status === "fighting", fleet > 0),
+          ...(fleet ? { lift: DECK, beside: i % CREW.length ? CREW[i % CREW.length] : undefined } : { beside: undefined }),
         });
+        const rides = fleet ? i % CREW.length === 0 : unit === "horseman";
+        if (rides) {
+          const seed = hashString(id);
+          mounts.push({
+            id: `${id}/${fleet ? "ship" : "horse"}`, kind: fleet ? "war_ship" : "war_horse", tx: people[people.length - 1].tx, ty: people[people.length - 1].ty, size: fleet ? 1 : 0.97 + hash01(seed, 3) * 0.06,
+            color: fleet ? color : HORSES[Math.floor(hash01(seed, 12) * HORSES.length)], cloth: color, crest: false, roam: 0, follows: id, ahead: fleet ? HELM : 0,
+          });
+        }
       }
     }
     this.crowd.set("armies", people, this.animate);
+    this.herd.set("mounts", mounts, this.animate);
     this.placeBanners();
     const points = shots.flatMap(([x0, y0, x1, y1]) => {
       const [ax, ay, az] = this.ground(x0 + 0.5, y0 + 0.5);
@@ -1055,7 +1345,8 @@ export class WorldScene {
       const sum = sums.get(a.id);
       const [x, y, z] = sum ? this.ground(sum[0] / sum[2], sum[1] / sum[2]) : this.ground(a.x + 0.5, a.y + 0.5);
       const color = a.side === "raiders" || a.foe ? "#B3261E" : a.ai ? (this.realmColors.get(a.home_settlement_id) ?? "#9AA0AA") : a.id === this.selectedArmyId ? "#FFD84D" : "#4C8FE0";
-      this.banners.add(x, y, z, 0.95, 0.25, color);
+      // At sea the sail shows whose ship it is; only the chosen army keeps its standard.
+      if (!a.at_sea || a.id === this.selectedArmyId) this.banners.add(x, y, z, a.at_sea ? 1.25 : 0.95, 0.25, color);
       const old = this.armyPos.get(a.id);
       if (!old || Math.hypot(old.x - x, old.z - z) > 0.002) moved = true;
       this.armyPos.set(a.id, new THREE.Vector3(x, y, z));
@@ -1064,6 +1355,18 @@ export class WorldScene {
     }
     this.banners.end();
     return moved;
+  }
+
+  /** Which way a quay looks: to the nearest open water, straight ahead or to a side. */
+  private towardsWater(x: number, y: number): number | null {
+    const hf = this.hf!;
+    for (let d = 1; d <= 6; d += 1) {
+      for (const [f, dx, dy] of [[0, 0, 1], [1, 1, 0], [2, 0, -1], [3, -1, 0]]) {
+        const [tx, ty] = [x + dx * d, y + dy * d];
+        if (tx >= 0 && ty >= 0 && tx < hf.width && ty < hf.height && meshHeight(hf, tx + 0.5, ty + 0.5) < 0) return (f * Math.PI) / 2;
+      }
+    }
+    return null;
   }
 
   /** A free place for the `i`-th person on a tile: spread over open ground, or around whatever stands there. */
@@ -1241,7 +1544,7 @@ export class WorldScene {
   // ── Camera ───────────────────────────────────────────────────────────────
 
   resize(width: number, height: number): void {
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, LEVELS[this.level].sharpness));
     this.renderer.setSize(width, height, false);
     this.camera.aspect = width / Math.max(1, height);
     this.camera.updateProjectionMatrix();
@@ -1270,6 +1573,32 @@ export class WorldScene {
     const offset = this.tmp.copy(this.camera.position).sub(this.controls.target);
     const s = new THREE.Spherical().setFromVector3(offset);
     this.goTo(new THREE.Vector3(...this.ground(x + 0.5, y + 0.5)), Math.min(s.radius, close ? 9 : 18), s.phi, s.theta, 600);
+  }
+
+  /** The camera goes along with this person until told otherwise. Dragging looks around for a moment. */
+  setFollow(at: { id: string; x: number; y: number } | null): void {
+    const fresh = at !== null && at.id !== this.follow?.id;
+    this.follow = at;
+    // Zooming towards the pointer would pull the view off them.
+    this.controls.zoomToCursor = at === null;
+    if (!at || !this.hf || !fresh) return;
+    this.followRests = 0;
+    const s = new THREE.Spherical().setFromVector3(this.tmp.copy(this.camera.position).sub(this.controls.target));
+    const p = this.crowd.positionOf("citizens", at.id);
+    this.goTo(new THREE.Vector3(...this.ground(p?.x ?? at.x + 0.5, p?.y ?? at.y + 0.5)), Math.min(s.radius, 5.5), Math.min(Math.max(s.phi, 0.95), 1.15), s.theta, 1100);
+  }
+
+  private travel(dt: number, now: number): void {
+    if (!this.follow || this.flight || now < this.followRests) return;
+    const p = this.crowd.positionOf("citizens", this.follow.id);
+    const goal = this.tmp.set(...this.ground(p?.x ?? this.follow.x + 0.5, p?.y ?? this.follow.y + 0.5));
+    goal.y += 0.1;
+    const gap = goal.sub(this.controls.target);
+    if (gap.lengthSq() < 1e-7) return;
+    gap.multiplyScalar(dt > 0 ? 1 - Math.exp(-dt * 2.6) : 1);
+    this.controls.target.add(gap);
+    this.camera.position.add(gap);
+    this.dirty = true;
   }
 
   zoomBy(factor: number): void {
@@ -1338,6 +1667,7 @@ export class WorldScene {
   };
   private readonly onPointerDown = (e: PointerEvent) => {
     this.down = e.button === 0 || e.button === 2 ? { x: e.clientX, y: e.clientY } : null;
+    if (e.button === 0) this.followRests = Infinity;
   };
   private readonly onPointerMove = (e: PointerEvent) => {
     this.hoverAt = e.buttons === 0 ? { x: e.clientX, y: e.clientY } : null;
@@ -1347,6 +1677,7 @@ export class WorldScene {
     this.setHover(null);
   };
   private readonly onPointerUp = (e: PointerEvent) => {
+    if (e.button === 0) this.followRests = this.down && Math.hypot(e.clientX - this.down.x, e.clientY - this.down.y) < 6 ? 0 : performance.now() + 5000;
     const start = this.down;
     this.down = null;
     if (!start || Math.hypot(e.clientX - start.x, e.clientY - start.y) > 4) return;
@@ -1481,7 +1812,7 @@ export class WorldScene {
       const raiders = a.side === "raiders" || Boolean(a.foe);
       const chosen = a.id === this.selectedArmyId;
       label.el.className = `map3d-label is-army${raiders ? " is-raiders" : a.ai ? " is-rival" : ""}${chosen ? " is-selected" : ""}`;
-      this.setLabelText(label, `⚔ ${a.name} · ${a.count}`);
+      this.setLabelText(label, `${a.at_sea ? "⛵" : "⚔"} ${a.name} · ${a.count}`);
       label.priority = (raiders || a.status === "fighting" ? 2e6 : a.foe ? 1e6 : a.ai ? 0 : 5e4) + (chosen ? 1e6 : 0) + a.count;
       const p = this.armyPos.get(a.id)!;
       label.pos.set(p.x, p.y + armyLabelHeight(a), p.z);
@@ -1539,6 +1870,7 @@ export class WorldScene {
     const x = target.x + (this.camera.position.x - target.x) * 0.35;
     const z = target.z + (this.camera.position.z - target.z) * 0.35;
     const near = distance < NEAR_VIEW;
+    const { detailed, grass } = LEVELS[this.level];
     const at = this.sceneryAt;
     if (at.x !== Infinity && near === at.near && (!near || Math.hypot(x - at.x, z - at.z) < 5)) return;
     this.sceneryAt = { x, z, near };
@@ -1549,7 +1881,7 @@ export class WorldScene {
     const chosen = this.scenery.map((s) => {
       if (glade && s.far && Math.hypot(s.item.tx - glade.tx, s.item.ty - glade.ty) < 1.7) return null;
       const close = near && Math.hypot(s.item.tx - width / 2 - x, s.item.ty - height / 2 - z) < DETAIL;
-      const swarm = close ? s.near : s.far;
+      const swarm = close && (s.far ? detailed : grass) ? s.near : s.far;
       if (swarm) room.set(swarm, room.get(swarm)! + 1);
       return swarm;
     });
@@ -1601,7 +1933,9 @@ export class WorldScene {
     const want = Math.min(whole, Math.max(8, distance * 1.25));
     const span = this.shadowSpan;
     const all = want >= whole * 0.8;
-    const fits = span.half > 0 && (all ? span.half === whole : want / span.half > 0.62 && want / span.half < 1.15 && Math.hypot(t.x - span.x, t.z - span.z) < span.half * 0.22);
+    const toward = this.tmp.set(...this.sky.toward).normalize();
+    const moved = toward.angleTo(this.sunAt) > SUN_STEP;
+    const fits = !moved && span.half > 0 && (all ? span.half === whole : want / span.half > 0.62 && want / span.half < 1.15 && Math.hypot(t.x - span.x, t.z - span.z) < span.half * 0.22);
     if (fits || (span.half > 0 && now - span.at < 140)) {
       if (!fits) this.dirty = true;
       return;
@@ -1615,7 +1949,8 @@ export class WorldScene {
     cam.far = size * 3;
     cam.updateProjectionMatrix();
     this.sun.target.position.set(x, 0, z);
-    this.sun.position.set(x - size * 0.85, size * 0.95, z + size * 0.35);
+    this.sunAt.copy(toward);
+    this.sun.position.copy(toward).multiplyScalar(size * 1.32).add(this.sun.target.position);
     this.sun.shadow.normalBias = half / 480;
     this.renderer.shadowMap.needsUpdate = true;
   }
@@ -1651,6 +1986,11 @@ export class WorldScene {
     this.dirty = false;
     const dt = this.animate ? Math.min(0.1, (now - this.lastFrame) / 1000) : 0;
     this.lastFrame = now;
+    // Without animation pictures are only drawn when something changes, so their pace says nothing.
+    if (this.quality === "auto" && this.animate && this.hf && this.pace.tooSlow(now) && this.level < LEVELS.length - 1) {
+      this.setLevel(this.level + 1);
+      console.info(`The map is slow here; drawing it at level ${this.level + 1} of ${LEVELS.length}.`);
+    }
 
     if (this.hoverAt) {
       const at = this.hoverAt;
@@ -1667,14 +2007,24 @@ export class WorldScene {
     this.herd.update(dt, this.frustum, this.standing, this.camera.position);
     if (this.armies.length > 0 && dt > 0 && this.placeBanners()) viewChanged = true;
     const chosen = this.selectedCitizenId ? this.crowd.positionOf("citizens", this.selectedCitizenId) : null;
-    this.beam.visible = Boolean(chosen);
-    if (chosen) this.beam.position.set(...this.ground(chosen.x, chosen.y));
+    // Close by, a ring at their feet marks them better than a pillar of light.
+    const pillar = THREE.MathUtils.smoothstep(distance, 9, 17);
+    this.beam.visible = Boolean(chosen) && pillar > 0.02;
+    (this.beam.material as THREE.MeshBasicMaterial).opacity = 0.55 * pillar;
+    this.footRing.visible = Boolean(chosen) && pillar < 1;
+    if (chosen) {
+      const [x, y, z] = this.ground(chosen.x, chosen.y);
+      this.beam.position.set(x, y, z);
+      this.footRing.position.set(x, y + 0.025, z);
+    }
+    this.travel(dt, now);
     this.layScenery(distance);
     if (this.crystal.visible) {
       const t = this.uniforms.uTime.value;
       this.crystal.rotation.y = t * 0.5;
       this.crystal.position.y = this.crystalAt + Math.sin(t * 1.1) * 0.025;
     }
+    this.updateSky(dt, now, distance);
     this.fitShadows(distance, now);
     this.renderer.render(this.scene, this.camera);
     if (viewChanged) {

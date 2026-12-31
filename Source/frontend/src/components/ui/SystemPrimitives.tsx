@@ -1,3 +1,6 @@
+import { SOUND_GROUPS, type SoundGroup } from "../../audio/ambience";
+import type { MapQuality } from "../../map3d/quality";
+import type { DayMode } from "../../map3d/sky";
 import { RotateCcw, Sliders, Volume2, VolumeX, X } from "lucide-react";
 import {
   DEFAULT_PREFERENCES,
@@ -84,6 +87,24 @@ interface SystemSettingsModalProps {
   onClose: () => void;
 }
 
+const MAP_QUALITY_CHOICES: Array<{ id: MapQuality; label: string; hint: string }> = [
+  { id: "auto", label: "Automatic", hint: "Starts rich and gets lighter by itself when this computer cannot keep up" },
+  { id: "high", label: "High", hint: "Everything, always" },
+  { id: "medium", label: "Medium", hint: "Detailed models, softer shadows, no grass" },
+  { id: "light", label: "Light", hint: "Simple models, no shadows and a softer picture, for slow computers" },
+];
+const DAY_MODES: Array<{ id: DayMode; label: string; hint: string }> = [
+  { id: "cycle", label: "Passing", hint: "A day of about twelve minutes, from morning to night" },
+  { id: "day", label: "Day", hint: "Always midday" },
+  { id: "evening", label: "Evening", hint: "Always golden evening light" },
+  { id: "night", label: "Night", hint: "Always night, with lamps and windows lit" },
+];
+const SOUND_LABELS: Record<SoundGroup, string> = {
+  nature: "Birds, Crickets & Water",
+  weather: "Wind, Rain & Thunder",
+  town: "Town & Workshops",
+  battle: "Battle",
+};
 const FONT_SCALES: FontScalePct[] = [85, 95, 100, 110, 120];
 const DENSITIES: Array<{ id: DensityMode; label: string }> = [
   { id: "compact", label: "Compact" },
@@ -209,6 +230,53 @@ export function SystemSettingsModal({
             </div>
 
             <div className="obs-card">
+              <div className="obs-card-title">SKY, WEATHER &amp; WORLD SOUNDS</div>
+              <div className="settings-row">
+                <span className="small">Time of Day</span>
+                <div className="mgr-btn-row">
+                  {DAY_MODES.map((d) => (
+                    <button
+                      key={d.id}
+                      type="button"
+                      title={d.hint}
+                      aria-pressed={prefs.dayMode === d.id}
+                      className={`btn btn-xs ${prefs.dayMode === d.id ? "btn-primary" : "btn-ghost"}`}
+                      onClick={() => onChangePrefs({ ...prefs, dayMode: d.id })}
+                    >
+                      {d.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <label className="checkbox-row">
+                <input type="checkbox" checked={prefs.weather} onChange={(e) => onChangePrefs({ ...prefs, weather: e.target.checked })} />
+                <span>Weather (rain, snow, fog and storms that suit each place)</span>
+              </label>
+              <label className="checkbox-row">
+                <input type="checkbox" checked={prefs.worldSounds} onChange={(e) => onChangePrefs({ ...prefs, worldSounds: e.target.checked })} />
+                <span>World Sounds (what you hear depends on where you look)</span>
+              </label>
+              {SOUND_GROUPS.map((g) => (
+                <div className="settings-row" key={g}>
+                  <label className="small" htmlFor={`volume-${g}`}>
+                    {SOUND_LABELS[g]} (<span className="mono-value">{Math.round(prefs.volumes[g] * 100)}%</span>)
+                  </label>
+                  <input
+                    id={`volume-${g}`}
+                    type="range"
+                    min={0}
+                    max={100}
+                    step={5}
+                    disabled={!prefs.worldSounds}
+                    value={Math.round(prefs.volumes[g] * 100)}
+                    onChange={(e) => onChangePrefs({ ...prefs, volumes: { ...prefs.volumes, [g]: Number(e.target.value) / 100 } })}
+                  />
+                </div>
+              ))}
+              <p className="small">Only for eyes and ears: nothing here changes the world or your save.</p>
+            </div>
+
+            <div className="obs-card">
               <div className="obs-card-title">MOTION, AUDIO &amp; LAYOUT</div>
               <label className="checkbox-row">
                 <input
@@ -229,14 +297,23 @@ export function SystemSettingsModal({
                 />
                 <span>Subtle Decorative System Transitions</span>
               </label>
-              <label className="checkbox-row">
-                <input
-                  type="checkbox"
-                  checked={prefs.detailedBuildings}
-                  onChange={(e) => onChangePrefs({ ...prefs, detailedBuildings: e.target.checked })}
-                />
-                <span>Detailed 3D Buildings, People and Creatures (turn off if the map feels slow)</span>
-              </label>
+              <div className="settings-row">
+                <span className="small">3D Map Quality</span>
+                <div className="mgr-btn-row">
+                  {MAP_QUALITY_CHOICES.map((q) => (
+                    <button
+                      key={q.id}
+                      type="button"
+                      title={q.hint}
+                      aria-pressed={prefs.mapQuality === q.id}
+                      className={`btn btn-xs ${prefs.mapQuality === q.id ? "btn-primary" : "btn-ghost"}`}
+                      onClick={() => onChangePrefs({ ...prefs, mapQuality: q.id })}
+                    >
+                      {q.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
               <label className="checkbox-row">
                 <input
                   type="checkbox"

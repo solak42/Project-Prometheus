@@ -314,3 +314,16 @@ CREATE TABLE IF NOT EXISTS world_events (
 - The order `set_goal` uses the audited intervention route; without a goal it gives the current one up. `GET /api/worlds/active/settlements/{id}/goals` lists the choices for a city. Frames and the full state carry `goal`.
 - `src/city/guide.ts` derives finished guide steps from the world. Only the guide's own memory (on or off, finished steps) is kept in the browser.
 - Schema v15 adds `worlds.goal_json`. Leagues live in `worlds.rivalry_json`; `SettlementManagement.raids_beaten` counts beaten raids.
+
+## v1.1 — Sky, Weather, Sounds & Map Quality
+
+- `src/map3d/sky.ts` and `weather.ts` are pure: they turn the time since the map opened, the tile and the season into light and weather. `WorldScene` applies them through shared uniforms (`uNight`, `uSnow`, `uWet`, `uClouds`, `uDaylight`). Data layers keep plain daylight.
+- `src/audio/ambience.ts` synthesizes every sound with Web Audio. `WorldScene.surroundings()` tells it what is in view.
+- `src/map3d/quality.ts` holds the levels of the map and `Pace`, which steps down one level when most pictures of the last seconds took longer than 50 ms. It never steps back up by itself.
+- Preferences reach the map as attributes of the document (`data-day`, `data-weather`, `data-world-sounds`, `data-map-quality`). Nothing here reaches the simulation.
+
+## v1.1 — Following, Cavalry & Ships
+
+- `src/utils/lifeStory.ts` turns recorded events of a citizen into a short story; `FollowCard.tsx` shows it and `WorldScene.setFollow` moves the camera.
+- `military.py`: an army of riders only, or one at sea, takes two strides a day. `_route(..., sails=True)` allows open water for armies whose city has a harbour or whose ships are with them (`ArmyData.ships`). Armies are stored as JSON, so the schema stays v15.
+- `Crowd` lets a figure keep a place beside a leader (`beside`, `lift`), and `Herd` lets a horse or ship follow one (`follows`), so riders, crews and mounts never drift apart. Models: `art/buildings/riders.py`.

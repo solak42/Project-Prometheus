@@ -1,0 +1,167 @@
+/* The card that travels along with a followed person. */
+.follow-card {
+  position: absolute;
+  z-index: 11;
+  top: 56px;
+  right: 78px;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: 278px;
+  max-width: calc(100% - 100px);
+  max-height: calc(100% - 108px);
+  padding: 10px 12px;
+  border: 1px solid var(--accent-gold);
+  border-radius: 6px;
+  background: var(--bg-panel);
+  color: var(--text-primary);
+  font-size: 12px;
+  line-height: 1.4;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
+}
+.follow-card p {
+  margin: 0;
+  color: var(--text-secondary);
+}
+.follow-card header {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+.follow-face {
+  flex: 0 0 44px;
+  height: 44px;
+  overflow: hidden;
+  border: 1px solid var(--accent-gold);
+  border-radius: 50%;
+}
+.follow-face img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.follow-face img.is-deceased {
+  filter: grayscale(0.8);
+}
+.follow-who {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  color: var(--text-secondary);
+  font-size: 11px;
+}
+.follow-who strong {
+  overflow: hidden;
+  color: var(--text-primary);
+  font-size: 14px;
+  text-overflow: ellipsis;
+}
+.follow-body {
+  min-height: 0;
+  margin-top: 8px;
+  overflow-y: auto;
+}
+.follow-now svg {
+  vertical-align: -2px;
+  color: var(--accent-gold);
+}
+.follow-now strong {
+  color: var(--text-primary);
+}
+.follow-now span {
+  display: block;
+}
+.follow-needs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px 12px;
+  margin-top: 8px;
+}
+.follow-needs > div {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-secondary);
+  font-size: 11px;
+}
+.follow-needs span {
+  width: 48px;
+}
+.follow-needs i {
+  flex: 1;
+  height: 5px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: var(--border-subtle);
+}
+.follow-needs b {
+  display: block;
+  height: 100%;
+  background: var(--emerald);
+}
+.follow-needs .is-low b {
+  background: var(--danger);
+}
+.follow-card h4 {
+  margin: 10px 0 4px;
+  color: var(--accent-gold);
+  font-size: 11px;
+  font-weight: 700;
+}
+.follow-family {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.follow-family button {
+  padding: 2px 7px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 10px;
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+.follow-family button:hover {
+  border-color: var(--accent-gold);
+}
+.follow-card small {
+  color: var(--text-muted);
+}
+.follow-lost {
+  display: block;
+  margin-top: 4px;
+}
+.follow-story {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.follow-story li {
+  display: flex;
+  gap: 8px;
+  padding: 2px 0;
+}
+.follow-story small {
+  flex: 0 0 38px;
+  text-align: right;
+}
+.follow-more {
+  margin-top: 4px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent-gold);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+.follow-more:hover {
+  text-decoration: underline;
+}
+.hud-follow[aria-pressed="true"] {
+  color: var(--accent-gold);
+}

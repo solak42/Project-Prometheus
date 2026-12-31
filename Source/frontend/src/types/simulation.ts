@@ -860,6 +860,10 @@ export interface ArmyView {
   target_id: string | null;
   target_name: string;
   siege: number;
+  /** Has taken to ships of its own. */
+  ships?: boolean;
+  /** Stands on open water right now. */
+  at_sea?: boolean;
   formed_tick: number;
   ready_tick: number;
   food: number;

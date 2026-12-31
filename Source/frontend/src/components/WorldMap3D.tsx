@@ -1,5 +1,7 @@
 import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
+import { Ambience, parseVolumes } from "../audio/ambience";
 import type { OverlayInput } from "../map3d/overlay";
+import { MAP_QUALITIES, type MapQuality } from "../map3d/quality";
 import { WorldScene, type BuildTool, type MarkerInput, type PickResult } from "../map3d/WorldScene";
 import type { ArmyView, BuildingData, RoadSegmentData, TileData, TowerShot } from "../types/simulation";
 
@@ -29,6 +31,8 @@ interface WorldMap3DProps extends Omit<OverlayInput, "width" | "height">, Omit<M
   selectedArmyId: string | null;
   /** Where to look when the scene first opens, instead of the whole world. */
   startAt: { x: number; y: number } | null;
+  /** The person the camera travels with. */
+  follow: { id: string; x: number; y: number } | null;
   selectedBuilding: { x: number; y: number } | null;
   onPick: (hit: PickResult, keepTool: boolean) => void;
   onRightClick: (hit: PickResult | null) => void;
@@ -43,8 +47,8 @@ function motionAllowed(): boolean {
   return document.documentElement.getAttribute("data-decorative-anim") !== "false";
 }
 
-function detailWanted(): boolean {
-  return document.documentElement.getAttribute("data-detailed-buildings") !== "false";
+function qualityWanted(): MapQuality {
+  return MAP_QUALITIES.find((q) => q === document.documentElement.getAttribute("data-map-quality")) ?? "auto";
 }
 
 const WorldMap3D = forwardRef<WorldMap3DHandle, WorldMap3DProps>(function WorldMap3D(props, ref) {
@@ -73,15 +77,25 @@ const WorldMap3D = forwardRef<WorldMap3DHandle, WorldMap3DProps>(function WorldM
       return;
     }
     setScene(created);
+    const root = document.documentElement;
+    const ambience = new Ambience();
+    const listen = window.setInterval(() => {
+      const around = created.surroundings();
+      if (around) ambience.hear(around);
+    }, 500);
     const follow = () => {
+      created.setSky(root.getAttribute("data-day") ?? "cycle", root.getAttribute("data-weather") ?? "auto");
+      ambience.setVolumes(parseVolumes(root.getAttribute("data-world-sounds")));
       created.setAnimated(motionAllowed());
-      created.setDetailed(detailWanted());
+      created.setQuality(qualityWanted());
     };
     follow();
     const observer = new MutationObserver(follow);
-    observer.observe(document.documentElement, { attributes: true, attributeFilter: ["data-decorative-anim", "data-detailed-buildings"] });
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: ["data-decorative-anim", "data-map-quality", "data-day", "data-weather", "data-world-sounds"] });
     return () => {
       observer.disconnect();
+      window.clearInterval(listen);
+      ambience.dispose();
       created.dispose();
       setScene(null);
     };
@@ -132,6 +146,10 @@ const WorldMap3D = forwardRef<WorldMap3DHandle, WorldMap3DProps>(function WorldM
   ]);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const zones = useMemo(() => ({ disasters: props.disasters, sanctuaryWards: props.sanctuaryWards }), [zonesKey]);
+  useEffect(() => {
+    scene?.setWorldWeather(worldId, zones.disasters);
+  }, [scene, worldId, zones]);
+
   // Only resource dots depend on per-tile amounts; pools and everything else follow the world.
   const overlayTiles = showNodes ? tiles : tiles.length > 0;
   useEffect(() => {
@@ -152,6 +170,11 @@ const WorldMap3D = forwardRef<WorldMap3DHandle, WorldMap3DProps>(function WorldM
     if (!scene || !hasTiles) return;
     scene.setMarkers({ layer, markers, speciesMap, selectedCitizenId, showCitizens, showInfra, wildlife, monsters, parties, caravans, estates, labyrinth });
   }, [scene, hasTiles, worldId, layer, markers, speciesMap, selectedCitizenId, showCitizens, showInfra, wildlife, monsters, parties, caravans, estates, labyrinth]);
+
+  const [followId, followX, followY] = [props.follow?.id, props.follow?.x, props.follow?.y];
+  useEffect(() => {
+    if (hasTiles) scene?.setFollow(followId === undefined ? null : { id: followId, x: followX!, y: followY! });
+  }, [scene, hasTiles, worldId, followId, followX, followY]);
 
   const { armies, towerShots, selectedArmyId } = props;
   useEffect(() => {

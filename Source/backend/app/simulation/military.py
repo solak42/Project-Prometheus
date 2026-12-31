@@ -43,12 +43,24 @@ class UnitSpec:
 UNITS: Dict[str, UnitSpec] = {
     "spearman": UnitSpec("Spearman", "Cheap and steady. Strong against monsters.", 5, {"timber": 4}, 1.0, 1.1, 1.5),
     "archer": UnitSpec("Archer", "Hits hard but falls easily. Best beside your own walls and towers.", 5, {"timber": 6}, 1.2, 0.75),
+    "horseman": UnitSpec(
+        "Horseman", "Rides twice as fast in an army of its own. Runs down archers, fears spears, and is poor at sieges. Needs a stable.",
+        12, {"timber": 8}, 1.5, 1.2, 1.1, "stable",
+    ),
     "swordsman": UnitSpec("Swordsman", "Your strongest soldier. Needs a blacksmith.", 6, {"timber": 2, "ore": 6}, 1.55, 1.5, 1.0, "smithy"),
 }
 
 # How much punishment a standing defence takes, and how reluctant enemies are to go through it (in steps of detour).
 WALL_HP = {"palisade": 70.0, "stone_wall": 220.0, "gate": 100.0}
 WALL_DETOUR = {"palisade": 10, "stone_wall": 30, "gate": 7}
+
+# Spears hold off riders and riders run down archers: the bonus when that is all the enemy has.
+SPEAR_VS_HORSE = 0.45
+HORSE_VS_BOW = 0.4
+HORSE_IN_SIEGE = 0.6
+HORSE_AT_SEA = 0.5
+# Days of detour an army accepts before it takes to its ships.
+BOARDING = 3
 
 MAX_ARMIES_PER_CITY = 3
 MAX_SOLDIERS = 40
@@ -272,9 +284,12 @@ class MilitarySystem:
             raise ValueError(f"Only {people(len(pool), 'resident is', 'residents are')} free to serve in {s.name}.")
 
         mine = self.of_city(s.id)
-        army = next((a for a in mine if a.id == army_id), None)
-        if army is None or not self.is_home(army, s) or len(army.soldiers) + n > MAX_SOLDIERS:
-            army = next((a for a in mine if self.is_home(a, s) and len(a.soldiers) + n <= MAX_SOLDIERS), None)
+        open_ = [a for a in mine if self.is_home(a, s) and len(a.soldiers) + n <= MAX_SOLDIERS]
+        # Riders keep to themselves while there is room for another army, or they would lose their speed.
+        rides = unit == "horseman"
+        alike = [a for a in open_ if (self.mounted(a) if a.soldiers else rides) == rides]
+        choice = alike or (open_ if len(mine) >= MAX_ARMIES_PER_CITY else [])
+        army = next((a for a in choice if a.id == army_id), choice[0] if choice else None)
         if army is None and len(mine) >= MAX_ARMIES_PER_CITY:
             raise ValueError(f"{s.name} already has {MAX_ARMIES_PER_CITY} armies. Bring one home to add soldiers.")
 
@@ -290,7 +305,7 @@ class MilitarySystem:
 
         if army is None:
             army = ArmyData(
-                id=f"army-{self._seq:04d}", world_id=ctx.world_id, name=self._army_name(s, mine), home_settlement_id=s.id,
+                id=f"army-{self._seq:04d}", world_id=ctx.world_id, name=self._army_name(s, mine, rides), home_settlement_id=s.id,
                 x=s.x, y=s.y, post_x=s.x, post_y=s.y, formed_tick=ctx.tick,
             )
             self._seq += 1
@@ -307,9 +322,28 @@ class MilitarySystem:
         return army, n
 
     @staticmethod
-    def _army_name(s: SettlementData, existing: List[ArmyData]) -> str:
+    def _army_name(s: SettlementData, existing: List[ArmyData], rides: bool = False) -> str:
         taken = {a.name for a in existing}
-        return next(n for n in (f"{s.name} {k}" for k in ("Guard", "Second", "Third", "Fourth")) if n not in taken)
+        return next(n for n in (f"{s.name} {k}" for k in (("Riders",) if rides else ()) + ("Guard", "Second", "Third", "Fourth")) if n not in taken)
+
+    @staticmethod
+    def mounted(a: ArmyData) -> bool:
+        """An army of riders alone; anyone on foot sets the pace for all."""
+        return bool(a.soldiers) and all(s.unit == "horseman" for s in a.soldiers)
+
+    @staticmethod
+    def at_sea(ctx: WarContext, x: int, y: int) -> bool:
+        return ctx.tiles[y * ctx.ss.width + x].biome == "water"
+
+    def can_sail(self, ctx: WarContext, a: ArmyData) -> bool:
+        """Its city has a harbour, or it already came by ship and can go back the same way."""
+        return a.side == "city" and (a.ships or ctx.ss.has_completed_building(a.home_settlement_id, "harbour"))
+
+    def days_to(self, ctx: WarContext, a: ArmyData, goal: Tile, hostile: Optional[str]) -> int:
+        """Days until it stands there, or 0 when there is no way."""
+        path = self._route(ctx, (a.x, a.y), goal, hostile, None, self.can_sail(ctx, a)) or []
+        fast = self.mounted(a)
+        return math.ceil(sum(0.5 if fast or self.at_sea(ctx, *t) else 1.0 for t in path))
 
     def require(self, s: SettlementData, army_id: Optional[str]) -> ArmyData:
         a = self.armies.get(army_id or "")
@@ -356,11 +390,12 @@ class MilitarySystem:
             elif beast is not None:
                 kind, target_id, what = "monster", beast.id, beast.name
                 x, y = beast.x, beast.y
-            elif ctx.tiles[y * ctx.ss.width + x].biome == "water":
-                raise ValueError("Armies cannot cross water.")
-            path = self._route(ctx, (a.x, a.y), (x, y), city.id if kind == "settlement" and city else None)
+            sails = self.can_sail(ctx, a)
+            if kind is None and not sails and self.at_sea(ctx, x, y):
+                raise ValueError(f"Only armies from a city with a harbour can cross water. {s.name} has none.")
+            path = self._route(ctx, (a.x, a.y), (x, y), city.id if kind == "settlement" and city else None, None, sails)
             if path is None:
-                raise ValueError("There is no way there over land.")
+                raise ValueError("There is no way there." if sails else f"There is no way there over land. With a harbour, armies of {s.name} could go by ship.")
             a.path = [list(t) for t in path]
             a.post_x, a.post_y = x, y
             a.order = "attack" if kind else "move"
@@ -389,15 +424,25 @@ class MilitarySystem:
         return n
 
     def _release(self, ctx: WarContext, a: ArmyData, s: Optional[SettlementData]) -> None:
+        shore = self._nearest_land(ctx, a.x, a.y) if self.at_sea(ctx, a.x, a.y) else None
         for sol in a.soldiers:
             c = ctx.citizen_by_id.get(sol.citizen_id)
             if c is not None and c.party_id == a.id:
                 c.party_id = None
+                if shore is not None:
+                    c.x, c.y = shore
                 if c.life_status == "alive":
                     self._set_action(c, "rest", f"Left {a.name} and returned to civilian life.", ctx)
         if s is not None:
             self._unpack(ctx, a, s)
         self._remove(a)
+
+    @staticmethod
+    def _nearest_land(ctx: WarContext, x: int, y: int) -> Tile:
+        w, h = ctx.ss.width, ctx.ss.height
+        return min(
+            ((abs(t.x - x) + abs(t.y - y), t.y, t.x) for t in ctx.tiles if t.biome != "water"), default=(0, min(y, h - 1), min(x, w - 1))
+        )[:0:-1]  # type: ignore[return-value]
 
     def _remove(self, a: ArmyData) -> None:
         self.armies.pop(a.id, None)
@@ -502,11 +547,12 @@ class MilitarySystem:
 
     # ── Movement ─────────────────────────────────────────────────────────────
 
-    def _route(self, ctx: WarContext, start: Tile, goal: Tile, hostile: Optional[str], walls: Optional[Dict[Tile, BuildingData]] = None) -> Optional[List[Tile]]:
-        """Cheapest land route. hostile names the city whose walls stand in the way ('*' for all, None for none)."""
+    def _route(self, ctx: WarContext, start: Tile, goal: Tile, hostile: Optional[str], walls: Optional[Dict[Tile, BuildingData]] = None, sails: bool = False) -> Optional[List[Tile]]:
+        """Cheapest route over land, and over water for those with ships. hostile names the city whose walls stand in the way ('*' for all, None for none)."""
         if start == goal:
             return []
         w, h, tiles = ctx.ss.width, ctx.ss.height, ctx.tiles
+        k = 2 if sails else 1  # Ships cover two tiles a day, so with them a day on foot counts double.
         if hostile is not None and walls is None:
             walls = self._walls(ctx.ss)
         open_: List[Tuple[int, int, Tile]] = [(0, 0, start)]
@@ -530,12 +576,15 @@ class MilitarySystem:
                     continue
                 t = tiles[ny * w + nx]
                 if t.biome == "water":
-                    continue
-                cost = best[cur] + (2 if t.biome == "mountain" else 1)
+                    if not sails:
+                        continue
+                    cost = best[cur] + 1 + (0 if tiles[cur[1] * w + cur[0]].biome == "water" else BOARDING * k)
+                else:
+                    cost = best[cur] + (2 if t.biome == "mountain" else 1) * k
                 if hostile is not None and walls:
                     b = walls.get((nx, ny))
                     if b is not None and (hostile == "*" or b.settlement_id == hostile):
-                        cost += 1 + int(WALL_DETOUR[b.building_type] * b.condition)
+                        cost += (1 + int(WALL_DETOUR[b.building_type] * b.condition)) * k
                 if cost < best.get((nx, ny), 1 << 30):
                     best[(nx, ny)] = cost
                     came[(nx, ny)] = cur
@@ -544,9 +593,23 @@ class MilitarySystem:
         return None
 
     def _advance(self, ctx: WarContext, a: ArmyData, goal: Tile, hostile: Optional[str], walls: Dict[Tile, BuildingData], hit: float) -> str:
-        """One step towards goal, or one blow at the wall in the way. Returns moved, breaching or stuck."""
-        if not a.path or tuple(a.path[-1]) != goal or apart(a.x, a.y, a.path[0][0], a.path[0][1]) > 1:
-            route = self._route(ctx, (a.x, a.y), goal, hostile, walls)
+        """A day's march towards goal, or one blow at the wall in the way. Returns moved, breaching or stuck."""
+        done = self._stride(ctx, a, goal, hostile, walls, hit)
+        # Riders and ships get twice as far, unless they arrive, meet a wall or run into someone.
+        if (
+            done == "moved" and a.path and (self.mounted(a) or (a.ships and self.at_sea(ctx, a.x, a.y)))
+            and not (a.order == "attack" and apart(a.x, a.y, *goal) <= 1)
+            and not (hostile is not None and tuple(a.path[0]) in walls)
+            and not any(apart(o.x, o.y, a.x, a.y) <= 1 for o in self.raiders() + self.enemies(ctx, a))
+        ):
+            self._stride(ctx, a, goal, hostile, walls, hit)
+        return done
+
+    def _stride(self, ctx: WarContext, a: ArmyData, goal: Tile, hostile: Optional[str], walls: Dict[Tile, BuildingData], hit: float) -> str:
+        sails = self.can_sail(ctx, a)
+        stranded = bool(a.path) and not sails and self.at_sea(ctx, *a.path[0])  # The harbour is gone.
+        if not a.path or stranded or tuple(a.path[-1]) != goal or apart(a.x, a.y, a.path[0][0], a.path[0][1]) > 1:
+            route = self._route(ctx, (a.x, a.y), goal, hostile, walls, sails)
             if not route:
                 return "stuck"
             a.path = [list(t) for t in route]
@@ -569,6 +632,8 @@ class MilitarySystem:
             return "breaching"
         a.x, a.y = nx, ny
         del a.path[0]
+        if self.at_sea(ctx, nx, ny):
+            a.ships = True  # They wait on the shore wherever the army lands.
         return "moved"
 
     # ── The tick ─────────────────────────────────────────────────────────────
@@ -611,6 +676,8 @@ class MilitarySystem:
         if home is None or home.status == "abandoned":
             self._release(ctx, a, None)
             return
+        if a.ships and self.is_home(a, home) and not self.at_sea(ctx, a.x, a.y):
+            a.ships = False
         roster = self._soldiers(a, ctx)
         self._upkeep(ctx, a, home, roster)
         if ctx.tick < a.ready_tick:
@@ -685,9 +752,9 @@ class MilitarySystem:
                 self._stand_down(a, a.note or f"{a.target_name} is no longer a target.")
                 return "idle"
             hostile = a.target_id if a.target_kind == "settlement" else None
-            moved = self._advance(ctx, a, goal, hostile, walls, self._attack_power(ctx, roster, False) * HIT_SCALE)
+            moved = self._advance(ctx, a, goal, hostile, walls, self._attack_power(ctx, roster, False, None, True) * HIT_SCALE)
             if moved == "stuck":
-                self._stand_down(a, "There is no way there over land.")
+                self._stand_down(a, "There is no way there.")
                 return "idle"
             return "fighting" if moved == "breaching" else "marching"
 
@@ -721,13 +788,23 @@ class MilitarySystem:
 
     # ── Fighting ─────────────────────────────────────────────────────────────
 
-    def _attack_power(self, ctx: WarContext, roster: List[Tuple[SoldierData, CitizenData]], cover: bool) -> float:
+    def _attack_power(
+        self, ctx: WarContext, roster: List[Tuple[SoldierData, CitizenData]], cover: bool,
+        against: Optional[List[Tuple[SoldierData, CitizenData]]] = None, siege: bool = False,
+    ) -> float:
+        """Strength of a day's blows. What each kind is worth depends on whom it meets."""
         total = 0.0
+        foes = [s.unit for s, c in against or () if c.life_status == "alive"]
+        horses, bows = (foes.count(u) / max(1, len(foes)) for u in ("horseman", "archer"))
         for s, c in roster:
             if c.life_status != "alive":
                 continue
             p = ctx.combat.compute_citizen_combat_profile(c, ctx.crafting, ctx.theme)
             bonus = 1.5 if cover and s.unit == "archer" else 1.0
+            if s.unit == "spearman":
+                bonus += SPEAR_VS_HORSE * horses
+            elif s.unit == "horseman":
+                bonus = (bonus + HORSE_VS_BOW * bows) * (HORSE_IN_SIEGE if siege else 1.0) * (HORSE_AT_SEA if self.at_sea(ctx, c.x, c.y) else 1.0)
             total += p.attack * UNITS[s.unit].attack * bonus * (0.5 + 0.5 * c.health / max(1.0, c.max_health))
         return total
 
@@ -818,7 +895,7 @@ class MilitarySystem:
         self._clashed.add(pair)
         other = self._soldiers(d, ctx)
         ours_cover, their_cover = self._has_cover(ctx, a), self._has_cover(ctx, d)
-        ours, theirs = self._attack_power(ctx, roster, ours_cover), self._attack_power(ctx, other, their_cover)
+        ours, theirs = self._attack_power(ctx, roster, ours_cover, other), self._attack_power(ctx, other, their_cover, roster)
         self._wound(ctx, a, roster, theirs * HIT_SCALE, len(other), ours_cover, rng, d.name)
         self._wound(ctx, d, other, ours * HIT_SCALE, len(roster), their_cover, rng, a.name)
         a.kills += sum(1 for _, c in other if c.life_status != "alive")
@@ -844,14 +921,14 @@ class MilitarySystem:
             c for c in ctx.ss.residents_by_settlement.get(t.id, ())
             if c.life_status == "alive" and c.life_stage == "adulthood" and c.party_id is None
         ]
-        ours = self._attack_power(ctx, roster, False)
+        ours = self._attack_power(ctx, roster, False, None, True)
         # Armies in front of the same city press on together, and share the blows of its people.
         beside = [
             o for o in self.armies.values()
             if o.id != a.id and o.side == "city" and o.order == "attack" and o.target_kind == "settlement" and o.target_id == t.id
             and o.soldiers and apart(o.x, o.y, t.x, t.y) <= 1
         ]
-        together = ours + sum(self._attack_power(ctx, self._soldiers(o, ctx), False) for o in beside)
+        together = ours + sum(self._attack_power(ctx, self._soldiers(o, ctx), False, None, True) for o in beside)
         theirs = 0.5 * sum(ctx.combat.compute_citizen_combat_profile(c, ctx.crafting, ctx.theme).attack for c in militia)
         if militia:
             self._wound(ctx, a, roster, theirs * 0.12 * ours / max(1.0, together), max(1, len(militia) // 3), False, rng, f"the people of {t.name}")

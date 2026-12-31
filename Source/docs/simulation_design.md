@@ -231,3 +231,11 @@ Each tile's primary resource (`resource_type`) and yield (`resource_amount`, int
 - **Leagues** (bold only): at most once every 360 days, and only while the player is at peace, two to five realms within 32 tiles agree on the largest city they can take together. Each army leaves in time to arrive on the same day, at least ten days after the announcement.
 - **Treaties**: trade and non-aggression pacts keep a realm out of leagues for two years, alliances for three. Joining one ends the treaty.
 - **Shared sieges**: the strength of all armies in front of a city counts together, and its militia's blows are divided among them.
+
+## Version 1.1 Simulation Design Notes — Cavalry & Ships
+
+- **Horsemen** cost 12 food and 8 timber and need a stable. Attack 1.5, defence 1.2. They hit archers up to 40% harder, spearmen hit them up to 45% harder, and they fight at 60% in sieges and at 50% at sea.
+- **Harbours** need a shore with at least six tiles of water around. Going by land costs a sailing army twice as much in planning, so it takes ship when that is a real short cut.
+- **Going aboard** counts as three days of detour. Soldiers released at sea are put ashore on the nearest land. Raiders never sail.
+- **Rivals** build a stable and, on the coast, a harbour once 16 people live in the city and its walls stand. They keep one band of up to eight riders beside the main army.
+- **Parity**: worlds without stables and harbours simulate exactly as before.

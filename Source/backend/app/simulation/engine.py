@@ -3501,6 +3501,7 @@ class SimulationEngine:
             for s in a.soldiers:
                 units[s.unit] = units.get(s.unit, 0) + 1
             view["units"] = units
+            view["at_sea"] = self._active_tiles[a.y * self._settlement_system.width + a.x].biome == "water"
             home = cities.get(a.home_settlement_id)
             # An enemy of the player: at war with their realm, or on its way to one of their cities.
             view["foe"] = a.ai and (a.target_id in yours or (home is not None and home.polity_id in at_war))
@@ -4303,7 +4304,7 @@ class SimulationEngine:
                 self._war_context(notifications, events), s, req.unit_type, req.population_count, req.army_id, req.free
             )
             params.update(army_id=army.id, unit=req.unit_type, count=count)
-            summary = f"Observer enlisted {count} {req.unit_type}{'' if count == 1 else 's'} in {army.name}."
+            summary = f"Observer enlisted {count} {req.unit_type if count == 1 else req.unit_type[:-3] + 'men' if req.unit_type.endswith('man') else req.unit_type + 's'} in {army.name}."
         elif action in ("command_army", "disband_army"):
             army = self._military.require(s, req.army_id)
             x, y = army.x, army.y

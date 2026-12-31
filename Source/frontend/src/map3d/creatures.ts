@@ -14,8 +14,8 @@ const FILES: Record<string, string> = Object.fromEntries(
 
 /** Joints as [height, distance to the front], in the units of the model. */
 type Joint = [number, number];
-/** How it gets about: on four legs, hopping, upright, hovering, flying in circles, swimming, or as a bouncing lump. */
-type Plan = "four" | "hop" | "two" | "float" | "fly" | "swim" | "jelly";
+/** How it gets about: on four legs, hopping, upright, hovering, flying in circles, swimming, as a bouncing lump, or as a ship. */
+type Plan = "four" | "hop" | "two" | "float" | "fly" | "swim" | "jelly" | "sail";
 export interface Build {
   plan: Plan;
   parts: string[];
@@ -90,6 +90,13 @@ export const BUILDS: Record<string, Build> = {
     act: [0.3, -0.35, 0.45, 0, 0], rhythm: [7, 2.5], speed: 0.1,
   }),
   river_sturgeon: build({ plan: "swim", parts: ["beast_sturgeon"], scale: 0.2, tall: 0.15, foot: [0.4, 0.09], tail: [0.035, 0.42], rhythm: [2, 2], speed: 0.13, lift: -0.075 }),
+  // What soldiers ride and sail in; these follow their rider or their captain.
+  war_horse: build({
+    plan: "four", parts: ["beast_horse"], scale: 0.21, tall: 1.35, foot: [0.42, 0.14],
+    hip: [[0.7, 0.22], [0.76, -0.35]], knee: [[0.36, 0.227], [0.385, -0.4]], neck: [0.78, 0.26], head: [1.15, 0.5], jaw: [1.15, 0.5], tail: [0.86, -0.46],
+    act: [0.3, -0.2, 0, 0, 0], rhythm: [4, 3], swing: 0.5, speed: 0.16,
+  }),
+  war_ship: build({ plan: "sail", parts: ["beast_warship"], scale: 1.05, tall: 0.72, foot: [0.47, 0.15], rhythm: [4, 3], speed: 0.1 }),
   aether_slime: build({ plan: "jelly", parts: ["beast_slime"], scale: 0.3, tall: 0.75, foot: [0.46, 0.45], hip: [[0.5, 0], [0.5, 0]], swing: 0.45, speed: 0.1, rhythm: [3, 2], clear: 0.74 }),
   thornback_direwolf: build({ plan: "four", parts: ["beast_direwolf"], scale: 0.27, tall: 1.2, ...CANINE, rhythm: [6, 3.5], speed: 0.13 } as Parameters<typeof build>[0]),
   cinder_elemental: upright("beast_cinder", 0.4, 1.5, { hip: [[0.44, 0], [0.92, 0]], knee: [[0.23, 0], [0.63, 0]], head: [1.02, 0.02], neck: [1.02, 0.02], wave: 3.2, speed: 0.09 }),
@@ -121,8 +128,8 @@ export const BUILDS: Record<string, Build> = {
 export const FLOOR_GUARDIANS = ["sylvan_briarwarden", "abyssal_stoneback", "archon_of_ash", "riftweaver_tempest", "crowned_aether_sovereign"];
 export const creatureModel = (part: string): string | undefined => FILES[part];
 
-/** matrix 16, tint 3, pose 5 */
-const STRIDE = 24;
+/** matrix 16, tint 3, pose 5, cloth 3 */
+const STRIDE = 27;
 const BAKED_LIGHT = 1.3;
 /** Creatures are larger than people, so they are worth modelling a little further away. */
 const NEAR = 14;
@@ -146,7 +153,7 @@ function creatureMaterial(b: Build, uniforms: { uTime: { value: number }; uMarke
         "#include <common>",
         `#include <common>
         // aPart: own colour or glow, joint, how firmly it follows that joint. aPose: phase, stride 0..1, act 0..1, gait angle
-        attribute vec3 aPart; attribute vec4 aPose; attribute float aLook;
+        attribute vec3 aPart, aCloth; attribute vec4 aPose; attribute float aLook;
         uniform float uTime, uMarker;
         varying float vGlow;
         mat2 turnBy(float a) { float c = cos(a), s = sin(a); return mat2(c, s, -s, c); }
@@ -193,7 +200,7 @@ function creatureMaterial(b: Build, uniforms: { uTime: { value: number }; uMarke
           vec2 at = vec2(${b.wing[1].toFixed(4)} * side, ${b.wing[0].toFixed(4)});
           mat2 m = turnBy(flap); bent.xy = m * (bent.xy - at) + at; objectNormal.xy = m * objectNormal.xy;
         } else if (joint == 0) {
-          bent.x *= 1.0 + sin(clock * 1.9) * 0.012;
+          ${b.plan === "sail" ? "" : "bent.x *= 1.0 + sin(clock * 1.9) * 0.012;"}
         } else if (joint == 11) {
           mat2 m = turnBy(clock * 0.55); bent.xz = m * bent.xz; objectNormal.xz = m * objectNormal.xz;
           bent.y += sin(clock * 1.6 + position.x * 9.0) * 0.025;
@@ -214,6 +221,8 @@ function creatureMaterial(b: Build, uniforms: { uTime: { value: number }; uMarke
           tip(bent, objectNormal, ${v2(b.neck)}, (act * ${b.act[0].toFixed(3)} + sin(aPose.w * 2.0) * 0.05 * aPose.y + sin(clock * 1.1) * 0.02) * hold);
         }`
       )
+      // Saddle cloths and sails show the colours of their realm.
+      .replace("#include <color_vertex>", "#include <color_vertex>\nif (int(aPart.x + 0.5) == 1) vColor.rgb = color.rgb * aCloth;")
       .replace(
         "#include <begin_vertex>",
         `vec3 transformed = bent;
@@ -225,6 +234,8 @@ function creatureMaterial(b: Build, uniforms: { uTime: { value: number }; uMarke
             ? "transformed.y += max(0.0, sin(aPose.w + 0.6)) * 0.2 * aPose.y;"
             : b.plan === "float"
               ? "transformed.y += sin(clock * 1.5) * 0.035 + 0.035;"
+              : b.plan === "sail"
+                ? "transformed.y += sin(clock * 1.3) * 0.006 + transformed.x * sin(clock * 0.9) * 0.035;"
               : b.plan === "fly"
                 ? "transformed.y -= beat() * 0.07;"
                 : b.plan === "swim"
@@ -258,6 +269,7 @@ class Flock {
     this.geometry.dispose();
     this.geometry.setAttribute("aPose", view(4, 19));
     this.geometry.setAttribute("aLook", view(1, 23));
+    this.geometry.setAttribute("aCloth", view(3, 24));
     // The shared material of simple shapes can cut them off at a height; 0 leaves them whole.
     this.geometry.setAttribute("aCut", new THREE.InstancedBufferAttribute(new Float32Array(capacity), 1));
     const mesh = new THREE.InstancedMesh(this.geometry, this.material, 1);
@@ -290,6 +302,7 @@ class Flock {
     a[o + 21] = c.act;
     a[o + 22] = c.gait;
     a[o + 23] = c.look;
+    c.dye.toArray(a, o + 24);
   }
 
   end(): void {
@@ -319,6 +332,12 @@ export interface CreatureSpec {
   crest: boolean;
   /** How far it wanders about its spot, in tiles. */
   roam: number;
+  /** The colours of its realm, on saddle cloth or sail. */
+  cloth?: string;
+  /** Who rides or steers it: it goes wherever they go. */
+  follows?: string;
+  /** How far ahead of them its middle is. */
+  ahead?: number;
 }
 
 export interface Creature extends CreatureSpec {
@@ -338,6 +357,7 @@ export interface Creature extends CreatureSpec {
   moments: number;
   tint: THREE.Color;
   coat: THREE.Color;
+  dye: THREE.Color;
 }
 
 export function newCreature(s: CreatureSpec): Creature {
@@ -346,7 +366,7 @@ export function newCreature(s: CreatureSpec): Creature {
   return {
     ...s, x: s.tx, y: s.ty, goalX: s.tx, goalY: s.ty, turn: hash01(seed, 3) * 6.283, phase: hash01(seed, 8), stride: 0, gait: 0, act: 0, look: 0,
     timer: 0.5 + hash01(seed, 7) * 5, acting: hash01(seed, 9) < 0.4, moments: 0,
-    tint: new THREE.Color(shade, shade * (0.96 + hash01(seed, 6) * 0.06), shade * (0.92 + hash01(seed, 4) * 0.1)), coat: new THREE.Color(s.color),
+    tint: new THREE.Color(shade, shade * (0.96 + hash01(seed, 6) * 0.06), shade * (0.92 + hash01(seed, 4) * 0.1)), coat: new THREE.Color(s.color), dye: new THREE.Color(s.cloth ?? "#FFFFFF"),
   };
 }
 
@@ -415,6 +435,16 @@ export function stepCreature(c: Creature, dt: number): void {
   c.look += (glance - c.look) * Math.min(1, dt * 2);
 }
 
+/** A horse under its rider, or a ship under its captain. */
+export function followLeader(c: Creature, p: { x: number; y: number; turn: number; stride: number }): void {
+  const b = BUILDS[c.kind];
+  const x = p.x + Math.sin(p.turn) * (c.ahead ?? 0);
+  const y = p.y + Math.cos(p.turn) * (c.ahead ?? 0);
+  const gone = Math.min(0.2, Math.hypot(x - c.x, y - c.y));
+  c.gait = (c.gait + (gone / (b.scale * c.size)) * (Math.PI / (2 * b.hip[0][0] * b.swing))) % (Math.PI * 2);
+  [c.x, c.y, c.turn, c.stride, c.act] = [x, y, p.turn, p.stride, 0];
+}
+
 /** All moving creatures of the map. */
 export class Herd {
   private readonly group = new THREE.Group();
@@ -426,6 +456,8 @@ export class Herd {
   private readonly groups = new Map<string, Creature[]>();
   private detailed = true;
   private gone = false;
+  /** Finds whoever a creature follows. */
+  leader: (id: string) => { x: number; y: number; turn: number; stride: number } | null = () => null;
   private readonly sphere = new THREE.Sphere(new THREE.Vector3(), 0.9);
   private readonly m = new THREE.Matrix4();
   private readonly f = new THREE.Vector3();
@@ -492,6 +524,7 @@ export class Herd {
         const moved = old.tx !== s.tx || old.ty !== s.ty;
         Object.assign(old, s);
         old.coat.set(s.color);
+        old.dye.set(s.cloth ?? "#FFFFFF");
         if (moved) {
           old.goalX = s.tx;
           old.goalY = s.ty;
@@ -517,7 +550,9 @@ export class Herd {
     let n = 0;
     for (const list of this.groups.values()) {
       for (const c of list) {
-        if (dt > 0) stepCreature(c, dt);
+        const leader = c.follows ? this.leader(c.follows) : null;
+        if (leader) followLeader(c, leader);
+        else if (dt > 0) stepCreature(c, dt);
         const b = BUILDS[c.kind];
         const [x, ground, z] = place(c.x, c.y, false);
         const y = ground + b.lift * b.scale * c.size;
@@ -544,7 +579,7 @@ export class Herd {
           r.crossVectors(u, f).normalize();
           u.crossVectors(f, r);
         }
-        const near = this.detailed && eye.distanceToSquared(this.sphere.center) < NEAR * NEAR;
+        const near = this.detailed && eye.distanceToSquared(this.sphere.center) < NEAR * NEAR * (b.plan === "sail" ? 3 : 1);
         let ready = near;
         const parts = b.crest && c.crest ? [...b.parts, b.crest] : b.parts;
         if (near) for (const p of parts) if (!this.modelled(p, b)) ready = false;
@@ -563,7 +598,7 @@ export class Herd {
           }
           far.add(m, c.coat, c);
         }
-        if (b.plan === "swim") continue;
+        if (b.plan === "swim" || b.plan === "sail") continue;
         const w = (b.foot[1] * 1.5 * s) * marker;
         const l = (b.foot[0] * 1.45 * s) * marker;
         m.makeBasis(this.across.multiplyScalar(w), this.over, this.along.multiplyScalar(l)).setPosition(x, ground + 0.008, z);

@@ -75,10 +75,10 @@ Project Prometheus is developed incrementally in versioned milestones. Each mile
 - **Historical Observatory & Offline Exports**: Multi-series SVG Population & Climate charts, full SQLite event archive search, civilization analytics, and 100% offline `.md`/`.html`/`.json` report exports.
 - **Standalone Windows Desktop Experience**: FastAPI serving pre-built `frontend/dist` directly on `http://127.0.0.1:8000` via `launcher.py` + `START_PROMETHEUS.bat` with zero runtime Node.js/AI/internet dependency, safe port-conflict handling, graceful autosave shutdown, and System Diagnostics.
 
-## V1.1 Sovereign Worlds *(In Development, `v1.1.0-dev`)*
+## V1.1 Sovereign Worlds *(Completed & Tagged `v1.1.0`)*
 - **3D World Map** and a rebalanced map workspace.
 - **Player City Building**: found and manage cities, place buildings, assign villagers, and grow through the city ranks.
 - **Walls, Towers & Armies**: draw walls, build gates, watchtowers and barracks, command armies of residents, face optional raids, hunt monsters and capture cities.
 - **Rival kingdoms**: realms that fortify, raise armies and go to war by themselves, against each other and the player.
 - **Goals & Guided Start**: four goals to play for and a seven-step guide for new players.
-- Not yet included: ships and cavalry.
+- **Day, Night, Weather & World Sounds**, **Follow a Person**, **Cavalry & Ships**, and a **Map Quality** setting for slower computers.

@@ -21,6 +21,6 @@ SOURCE = Path(__file__).resolve().parents[2]
     ],
 )
 def test_every_part_names_the_same_version(path):
-    found = re.findall(r"\d+\.\d+\.\d+-dev(?:\.\d+)?", (SOURCE / path).read_text(encoding="utf-8"))
+    found = re.findall(r"(?<![\d.])1\.\d+\.\d+(?:-[a-z]+(?:\.\d+)?)?(?!\.?\d)", (SOURCE / path).read_text(encoding="utf-8"))
     assert found
     assert set(found) == {APP_VERSION}

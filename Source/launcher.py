@@ -1,5 +1,5 @@
 """
-Project Prometheus v1.0.1 — Realm Awakening (Standalone Local Windows Launcher).
+Project Prometheus — Standalone Local Windows Launcher.
 
 Launches the single-process local FastAPI + pre-built offline frontend server strictly on
 http://127.0.0.1:8000 with zero runtime dependency on Node.js, Vite, internet access,
@@ -9,7 +9,7 @@ Safety guarantees:
   - Verifies the compiled offline frontend bundle (index.html + referenced JS/CSS assets)
     exists before starting.
   - Detects an already-running Project Prometheus instance cleanly, reuses it when it
-    matches v1.0.1 and the latest compiled frontend build, and clearly reports if the
+    matches this version and the latest compiled frontend build, and clearly reports if the
     running instance is serving an older backend version or older frontend build.
   - Detects an unrelated process occupying port 8000 and stops with a clear error message
     WITHOUT terminating any unrelated process.
@@ -38,8 +38,8 @@ import webbrowser
 from pathlib import Path
 from typing import List, Optional, Tuple
 
-APP_VERSION = "1.1.0-dev.10"
-RELEASE_LABEL = "v1.1.0-dev.10 — Realm Awakening: Imperial Edition"
+APP_VERSION = "1.1.0"
+RELEASE_LABEL = "v1.1.0 — Realm Awakening: Imperial Edition"
 
 ROOT_DIR = Path(__file__).resolve().parent
 BACKEND_DIR = ROOT_DIR / "backend"

@@ -7,6 +7,7 @@ import "./design/imperial.css";
 import "./design/map.css";
 import "./design/city.css";
 import "./design/guide.css";
+import "./design/follow.css";
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

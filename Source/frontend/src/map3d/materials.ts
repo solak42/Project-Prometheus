@@ -57,7 +57,15 @@ vec3 surfaceTone(int s, vec3 p, vec3 n, float px) {
 export interface SharedUniforms {
   uTime: { value: number };
   uMarker: { value: number };
+  /** Time of day and weather; see `sky.ts` and `weather.ts`. */
+  uNight?: { value: number };
+  uSnow?: { value: number };
+  uWet?: { value: number };
+  uDaylight?: { value: number };
+  uGround?: { value: THREE.Texture | null };
+  uTiles?: { value: THREE.Vector2 };
 }
+const NONE = { value: 0 };
 
 /**
  * Material for buildings, trees and props.
@@ -68,11 +76,17 @@ export function modelMaterial(uniforms: SharedUniforms, options: THREE.MeshLambe
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uTime = uniforms.uTime;
     shader.uniforms.uMarker = uniforms.uMarker;
+    shader.uniforms.uNight = uniforms.uNight ?? NONE;
+    shader.uniforms.uSnow = uniforms.uSnow ?? NONE;
+    shader.uniforms.uWet = uniforms.uWet ?? NONE;
+    shader.uniforms.uGround = uniforms.uGround ?? { value: null };
+    shader.uniforms.uTiles = uniforms.uTiles ?? { value: new THREE.Vector2(1, 1) };
     shader.vertexShader = shader.vertexShader
       .replace(
         "#include <common>",
         `#include <common>
-        attribute vec2 aSurf; uniform float uTime, uMarker; varying vec3 vObj, vObjN; varying vec2 vSurf;
+        attribute vec2 aSurf; uniform float uTime, uMarker, uNight; varying vec3 vObj, vObjN; varying vec2 vSurf;
+        uniform sampler2D uGround; uniform vec2 uTiles; varying vec2 vSky; // lamplight, facing up
         #ifdef USE_INSTANCING
           attribute float aCut;
         #endif`
@@ -100,9 +114,22 @@ export function modelMaterial(uniforms: SharedUniforms, options: THREE.MeshLambe
           }
         #endif
         ${grows ? "transformed *= uMarker;" : ""}`
+      )
+      .replace(
+        "#include <project_vertex>",
+        `#include <project_vertex>
+        vSky = vec2(0.0, normal.y);
+        #ifdef USE_INSTANCING
+          vSky.y = normalize(mat3(instanceMatrix) * normal).y;
+          if (uNight > 0.0) {
+            vec3 stand = (instanceMatrix * vec4(transformed, 1.0)).xyz;
+            float lamp = texture2D(uGround, stand.xz / uTiles + 0.5).a;
+            vSky.x = lamp * uNight * exp(-1.6 * max(0.0, stand.y - instanceMatrix[3].y));
+          }
+        #endif`
       );
     shader.fragmentShader = shader.fragmentShader
-      .replace("#include <common>", `#include <common>\nvarying vec3 vObj, vObjN; varying vec2 vSurf;\n${NOISE_GLSL}${SURFACE_GLSL}`)
+      .replace("#include <common>", `#include <common>\nvarying vec3 vObj, vObjN; varying vec2 vSurf, vSky; uniform float uNight, uSnow, uWet;\n${NOISE_GLSL}${SURFACE_GLSL}`)
       .replace(
         "#include <color_fragment>",
         `#include <color_fragment>
@@ -117,17 +144,24 @@ export function modelMaterial(uniforms: SharedUniforms, options: THREE.MeshLambe
         #ifndef USE_MAP // Baked models carry their own.
           diffuseColor.rgb *= surfaceTone(surf, vObj, normalize(vObjN), px);
         #endif
+        if (surf != 7) {
+          diffuseColor.rgb *= 1.0 - 0.14 * uWet;
+          // Snow settles on whatever faces the sky.
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.86, 0.9, 0.96), uSnow * 0.85 * smoothstep(0.35, 0.75, gl_FrontFacing ? vSky.y : -vSky.y) * smoothstep(0.1, 0.55, vnoise(vObj.xz * 14.0 + 40.0) * 0.5 + uSnow * 0.5));
+        }
         // Soft contact shade where walls meet the ground.
         diffuseColor.rgb *= mix(0.66, 1.0, smoothstep(-0.03, 0.17, vObj.y));`
       )
       .replace(
         "#include <emissivemap_fragment>",
         `#include <emissivemap_fragment>
+        totalEmissiveRadiance += diffuseColor.rgb * vec3(1.0, 0.6, 0.28) * vSky.x * 0.75;
         if (surf == 7) {
+          float lit = 0.62 + 1.5 * uNight;
           #ifdef USE_MAP
-            totalEmissiveRadiance += diffuseColor.rgb * 0.62;
+            totalEmissiveRadiance += diffuseColor.rgb * lit;
           #else
-            totalEmissiveRadiance += vColor.rgb * 0.62;
+            totalEmissiveRadiance += vColor.rgb * lit;
           #endif
         }`
       );
@@ -142,6 +176,7 @@ export function smokeMaterial(uniforms: SharedUniforms): THREE.MeshBasicMaterial
   const mat = new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, opacity: 0.4 });
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uTime = uniforms.uTime;
+    shader.uniforms.uDaylight = uniforms.uDaylight ?? { value: 1 };
     shader.vertexShader = shader.vertexShader
       .replace("#include <common>", "#include <common>\nattribute float aCut; uniform float uTime; varying float vFade; varying vec3 vFace;")
       .replace(
@@ -153,8 +188,8 @@ export function smokeMaterial(uniforms: SharedUniforms): THREE.MeshBasicMaterial
         transformed += vec3(age * age * 0.34 + sin(age * 9.0 + aCut * 20.0) * 0.02, age * 0.62, age * age * 0.12);`
       );
     shader.fragmentShader = shader.fragmentShader
-      .replace("#include <common>", "#include <common>\nvarying float vFade; varying vec3 vFace;")
-      .replace("#include <color_fragment>", "#include <color_fragment>\ndiffuseColor.a *= vFade * smoothstep(0.1, 1.0, abs(normalize(vFace).z));");
+      .replace("#include <common>", "#include <common>\nvarying float vFade; varying vec3 vFace; uniform float uDaylight;")
+      .replace("#include <color_fragment>", "#include <color_fragment>\ndiffuseColor.rgb *= uDaylight; diffuseColor.a *= vFade * smoothstep(0.1, 1.0, abs(normalize(vFace).z));");
   };
   return mat;
 }

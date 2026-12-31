@@ -527,12 +527,12 @@ function armyStatus(a: ArmyView, tick: number): string {
     return a.status === "fighting" ? `Fighting ${a.target_name}` : `Marching on ${a.target_name}`;
   }
   if (a.status === "fighting") return a.note.startsWith("Fighting") ? a.note.replace(/\.$/, "") : "Fighting raiders";
-  if (a.order === "return") return "Heading home";
-  return a.status === "marching" ? "Marching" : "On guard";
+  if (a.order === "return") return a.at_sea ? "Sailing home" : "Heading home";
+  return a.status === "marching" ? (a.at_sea ? "At sea" : "Marching") : "On guard";
 }
 
 const UNIT_LABELS: Record<string, [string, string]> = {
-  spearman: ["spearman", "spearmen"], archer: ["archer", "archers"], swordsman: ["swordsman", "swordsmen"],
+  spearman: ["spearman", "spearmen"], archer: ["archer", "archers"], swordsman: ["swordsman", "swordsmen"], horseman: ["horseman", "horsemen"],
 };
 const unitText = (units: Record<string, number>) =>
   Object.entries(units).map(([u, n]) => `${n} ${UNIT_LABELS[u]?.[n === 1 ? 0 : 1] ?? u}`).join(", ");

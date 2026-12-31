@@ -16,7 +16,7 @@ const LIMB = { body: 0, legL: 1, legR: 2, armL: 3, armR: 4, tail: 5, heldR: 6, h
 type Limb = keyof typeof LIMB;
 
 /** What the figure is doing, as the shader knows it. */
-export const ACT = { stand: 0, work: 1, cast: 2, read: 3, sit: 4, talk: 5, fight: 6, hold: 7 } as const;
+export const ACT = { stand: 0, work: 1, cast: 2, read: 3, sit: 4, talk: 5, fight: 6, hold: 7, ride: 8, charge: 9 } as const;
 export type Act = keyof typeof ACT;
 export type Tool = "axe" | "pick" | "hammer" | "hoe" | "staff" | "book" | "spear" | "sword" | "bow" | "shield" | "basket" | "pack" | "stick";
 type Outfit = "tunic" | "robe" | "soldier" | "archer" | "knight" | "raider" | "swimmer" | "smith";
@@ -236,6 +236,8 @@ function peopleMaterial(uniforms: { uTime: { value: number }; uMarker: { value: 
         float swing(int limb, float t) {
           int act = int(aPose.z + 0.5);
           float walk = sin(t * 9.0) * 0.72 * aPose.y;
+          // In the saddle the legs stay put; the arms do what they do on foot.
+          if (act > 7) { if (limb < 3) return -0.9; act = 15 - act; }
           if (limb == 1) return act == 4 ? mix(-1.5, walk, aPose.y) : walk;
           if (limb == 2) return act == 4 ? mix(-1.5, -walk, aPose.y) : -walk;
           if (limb == 5) return sin(t * 2.2) * 0.13;
@@ -257,6 +259,7 @@ function peopleMaterial(uniforms: { uTime: { value: number }; uMarker: { value: 
         // How far elbow or knee is bent, on top of the swing of the whole limb.
         float fold(int limb, float t) {
           int act = int(aPose.z + 0.5);
+          if (act > 7) { if (limb < 3) return 1.2; act = 15 - act; }
           if (limb < 3) {
             float step = cos(t * 9.0) * (limb == 1 ? -1.0 : 1.0);
             return mix(act == 4 ? 1.35 : 0.04, 0.12 + max(0.0, step) * 0.95, aPose.y);
@@ -277,6 +280,7 @@ function peopleMaterial(uniforms: { uTime: { value: number }; uMarker: { value: 
         float lift(int limb, float t) {
           int act = int(aPose.z + 0.5);
           float a = swing(limb, t);
+          if (act > 7) { if (limb < 3) return -1.05; act = 15 - act; }
           if (limb < 3) return act == 4 ? a - 0.65 * (1.0 - aPose.y) : a * 0.85;
           float ease = 0.0;
           if (act == 3) ease = 0.62;
@@ -345,6 +349,8 @@ function peopleMaterial(uniforms: { uTime: { value: number }; uMarker: { value: 
         if (limb == 5) { float c = cos(bend), s = sin(bend); transformed.xz = mat2(c, s, -s, c) * transformed.xz; }
         else if (limb > 0) transformed = bendAbout(transformed, pivot, bend);
         int act = int(aPose.z + 0.5);
+        // Astride: thighs go round the horse.
+        if (act > 7 && (limb == 1 || limb == 2 || limb == 8)) transformed.x += sign(position.x) * 0.115 * smoothstep(${HIP.toFixed(3)}, ${KNEE.toFixed(3)}, position.y);
         // Lean into work, stoop with age, settle down to rest, and bob with each step.
         float lean = aPose.w + (act == 1 ? 0.12 * (1.0 - aPose.y) : 0.0) + 0.07 * aPose.y;
         if (position.y > 0.4 || limb == 3 || limb == 4) { transformed.z += (transformed.y - 0.4) * lean; }
@@ -456,6 +462,10 @@ export interface PersonSpec {
   roam: number;
   /** Fixed facing for people in formation. */
   face?: number;
+  /** Height above the ground, in tiles, of whoever sits on a horse or stands on a deck: their feet do not walk. */
+  lift?: number;
+  /** Keeps this place, sideways and forward, beside the last one before them in the list who has a will of their own. */
+  beside?: [number, number];
 }
 
 interface Person extends PersonSpec {
@@ -575,24 +585,29 @@ const UNIT_LOOK: Record<string, [Outfit, Tool[]]> = {
   spearman: ["soldier", ["spear", "shield"]],
   archer: ["archer", ["bow"]],
   swordsman: ["knight", ["sword", "shield"]],
+  horseman: ["knight", ["spear", "shield"]],
   raider: ["raider", ["axe", "shield"]],
 };
+/** Height of a rider above the ground, so that they sit in the saddle of `beast_horse`. */
+export const SADDLE = 0.104;
 
-export function soldierLook(id: string, unit: string, color: string, fighting: boolean): Omit<PersonSpec, "id" | "tx" | "ty" | "roam"> {
+export function soldierLook(id: string, unit: string, color: string, fighting: boolean, afoot = false): Omit<PersonSpec, "id" | "tx" | "ty" | "roam"> {
   const seed = hashString(id);
+  const rides = unit === "horseman" && !afoot;
   const [outfit, tools] = UNIT_LOOK[unit] ?? UNIT_LOOK.raider;
   const tall = PERSON_HEIGHT * (1 + hash01(seed, 2) * 0.07);
   return {
     body: `human:${outfit}`,
     parts: outfit === "raider" ? ["body_raider", "head_human_m", hash01(seed, 34) < 0.6 ? "hair_helmed" : "hair_balding", hash01(seed, 36) < 0.7 ? "beard_full" : "beard_short"] : [`body_${outfit}`, `head_helmed_${hash01(seed, 30) < 0.4 ? "f" : "m"}`],
     tools,
-    act: fighting ? "fight" : unit === "archer" ? "stand" : "hold",
+    act: rides ? (fighting ? "charge" : "ride") : fighting ? "fight" : unit === "archer" ? "stand" : "hold",
     cloth: new THREE.Color(color),
     skin: new THREE.Color(pick(SKINS.human, seed, 3)),
     hair: new THREE.Color(pick(HAIRS, seed, 4)),
     tall,
     wide: tall * 1.04,
     stoop: 0,
+    lift: rides ? SADDLE : undefined,
   };
 }
 
@@ -613,6 +628,7 @@ export class Crowd {
   private shadows: THREE.InstancedMesh;
   private readonly shadowGeometry = new THREE.CircleGeometry(0.21, 12).rotateX(-Math.PI / 2).scale(1, 1, 0.85).translate(0, 0.03, 0);
   private readonly groups = new Map<string, Person[]>();
+  private readonly ids = new Map<string, Map<string, Person>>();
   private readonly sphere = new THREE.Sphere(new THREE.Vector3(), 0.7);
 
   constructor(parent: THREE.Object3D, private readonly uniforms: { uTime: { value: number }; uMarker: { value: number } }, private readonly onReady: () => void = () => {}) {
@@ -692,10 +708,11 @@ export class Crowd {
         return next;
       })
     );
+    this.ids.set(group, new Map(this.groups.get(group)!.map((p) => [p.id, p])));
   }
 
-  positionOf(group: string, id: string): { x: number; y: number } | null {
-    return this.groups.get(group)?.find((p) => p.id === id) ?? null;
+  positionOf(group: string, id: string): { x: number; y: number; turn: number; stride: number } | null {
+    return this.ids.get(group)?.get(id) ?? null;
   }
 
   each(group: string, visit: (id: string, x: number, y: number) => void): void {
@@ -748,19 +765,31 @@ export class Crowd {
     const shade = this.shadows.instanceMatrix.array as Float32Array;
     let n = 0;
     for (const list of this.groups.values()) {
+      let leader: Person | null = null;
       for (const p of list) {
-        if (dt > 0) this.step(p, dt);
+        if (p.beside && leader) {
+          const [side, ahead] = p.beside;
+          const [c, s] = [Math.cos(leader.turn), Math.sin(leader.turn)];
+          p.x = p.goalX = leader.x + side * c + ahead * s;
+          p.y = p.goalY = leader.y - side * s + ahead * c;
+          p.turn = leader.turn;
+        } else {
+          leader = p;
+          if (dt > 0) this.step(p, dt);
+        }
         const swims = p.body.endsWith("swimmer");
-        const [x, y, z] = place(p.x, p.y, swims);
+        const [x, ground, z] = place(p.x, p.y, swims);
+        const y = ground + (p.lift ?? 0) * marker;
+        const stride = p.lift === undefined ? p.stride : 0;
         this.sphere.center.set(x, y + 0.15, z);
         if (!frustum.intersectsSphere(this.sphere)) continue;
         const near = this.detailed && eye !== undefined && eye.distanceToSquared(this.sphere.center) < NEAR * NEAR;
         // Body, head, hair and tools change over together, once all of them have been read.
         let ready = near;
         if (near) for (let i = 0; i < p.fine.length; i += 1) if (!(this.chosen[i] = this.modelled(p.fine[i]))) ready = false;
-        if (ready) for (let i = 0; i < p.fine.length; i += 1) this.chosen[i]!.add(p, x, y, z, p.stride);
-        else for (const k of p.plain) this.figure(k).add(p, x, y, z, p.stride);
-        if (swims) continue;
+        if (ready) for (let i = 0; i < p.fine.length; i += 1) this.chosen[i]!.add(p, x, y, z, stride);
+        else for (const k of p.plain) this.figure(k).add(p, x, y, z, stride);
+        if (swims || p.lift !== undefined) continue;
         const o = n * 16;
         const k = p.wide * marker;
         shade.fill(0, o, o + 16);

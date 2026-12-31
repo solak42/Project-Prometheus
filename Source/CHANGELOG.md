@@ -3,7 +3,7 @@
 All notable changes to Project Prometheus are documented in this file.
 This project adheres to [Semantic Versioning](https://semver.org/).
 
-## [1.1.0-dev] - 2026-12-19 — Sovereign Worlds *(Development Build — Pending Personal Approval)*
+## [1.1.0] - 2026-12-30 — Sovereign Worlds
 
 ### Fixed
 - **Rival kingdoms could pause the game with an error** when two armies of the same realm marched on a city and one of them captured it (`kingdoms.py`).
@@ -17,14 +17,20 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 ### Added & Improved
 - **Fantasy 3D Map (`src/map3d/`)**:
   - **Buildings**: every building type is a detailed model with timber frames, masonry, tiled or thatched roofs, lit windows and chimney smoke. Settlements grow from tents to a longhouse, a chapel, a clock-tower town hall and a castle. Construction rises behind scaffolding; damaged buildings and walls crumble.
-  - **Detailed models**: every building, wall, cottage, tent and settlement centre has a model made in Blender (`art/buildings`), shown close to the camera; the lighter models remain for the distance. The placing preview shows the finished look. *Detailed 3D Buildings, People and Creatures* in the appearance settings turns them off for slower computers.
+  - **Detailed models**: every building, wall, cottage, tent and settlement centre has a model made in Blender (`art/buildings`), shown close to the camera; the lighter models remain for the distance. The placing preview shows the finished look. *3D Map Quality: Light* turns them off for slower computers.
   - **Roads**: dirt tracks with wheel ruts and cobbled stone roads, with lanes from each door to the town square. The drawn ground is levelled under towns, buildings and roads, and mountains beside them are dug back to a gentle bank; the simulation's elevation is unchanged.
   - **People**: souls are jointed figures with the looks of their species and age. They walk, work with the right tool, read, rest, talk and fight. Spearmen, archers, swordsmen, raiders and adventuring parties have their own gear.
   - **Modelled people**: every citizen, soldier and tool has a detailed Blender model close to the camera (`art/buildings/people.py`). Women and men look like the people they are in the world, with 13 hairstyles, beards, headgear, new clothes and a face for each of the eight species. Elbows and knees bend, skirts and robes follow the legs, and the camera can move much closer. The simple figures stay for the distance.
   - **Modelled creatures**: all 7 animals, 8 monsters and the 5 labyrinth guardians have Blender models (`art/buildings/beasts*.py`) and move (`src/map3d/creatures.ts`): they graze, hop, howl, swim, float, fly in circles or raise their fists. The guardian of the next unconquered floor waits in a clearing beside the discovered labyrinth. All of this is for the eye only; the simulation is unchanged.
   - **Labyrinth tower**: the discovered labyrinth is a modelled tower (`art/buildings/labyrinth.py`) with a glowing gate, a rune for each of the five floors and a slowly turning crystal. Its gate looks towards the guardian, who stands in front of the tower where the ground allows.
   - **Land**: firs and broadleaved trees, rocks, grass, flowers, crops that show their growth, smoother shorelines, sharper shadows, and models for wildlife, monsters and caravans.
-- **Visible build number**: the top bar, launcher, installer and health check now name the exact development build (such as `1.1.0-dev.8`), so the launcher can tell an older window from a newer one. `test_version.py` keeps all places the same.
+- **Day, night and weather (`src/map3d/sky.ts`, `weather.ts`)**: the sun crosses the sky and shadows follow it. Dusk comes, lamps and windows light up and the moon takes over. Rain, storms, snow, fog and dust suit the region and the season. The time of day can be fixed and weather turned off in the settings.
+- **World sounds (`src/audio/ambience.ts`)**: birds, crickets, waves, wind, rain, thunder, hammers, voices and battle, depending on where you look. All made by the program itself. Four volumes in the settings and a speaker button on the map.
+- **Follow a person (`FollowCard.tsx`, `src/utils/lifeStory.ts`)**: the footprints button picks someone to walk with, and their card shows what they do, their family and the story of their life. When they die you can go on with their family.
+- **Cavalry**: a *stable* lets a city train horsemen. They form a band of their own and cover two tiles a day. They ride down archers, fear spears, and are weak against walls.
+- **Ships**: with a *harbour* by open water, a city's armies cross the sea, two tiles a day, to wherever you send them. Ships that landed bring the army home again. Rivals build stables and harbours too.
+- **Map quality (`src/map3d/quality.ts`)**: Automatic, High, Medium or Light. On Automatic the map gets lighter by itself when the computer cannot keep up. Replaces the switch for detailed models.
+- **Visible build number**: the top bar, launcher, installer and health check now name the exact development build (such as `1.1.0`), so the launcher can tell an older window from a newer one. `test_version.py` keeps all places the same.
 - **Goals and a guided start (`goals.py`, `GoalsModal.tsx`, `GuideCard.tsx`, `src/city/guide.ts`)**:
   - Pick one of four goals, from calm to very hard: raise a great city, beat five raids, hold the realm for five years among bold rivals, or unite ten cities. Progress and what is still missing show on the map. Winning or losing never ends the world.
   - A guide in seven steps for new players. Steps tick themselves off from what is really in the world, and the control each step is about glows. The flag in the left bar opens both.

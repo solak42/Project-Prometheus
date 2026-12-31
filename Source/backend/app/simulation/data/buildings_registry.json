@@ -318,6 +318,30 @@
       "wear": 1.0,
       "max_per_settlement": 2,
       "description": "Trains residents as soldiers for your armies."
+    },
+    {
+      "id": "stable",
+      "name": "Stable",
+      "category": "military",
+      "material_costs": { "timber": 20, "stone": 6 },
+      "alt_material_costs": { "timber": 32 },
+      "work_required": 16,
+      "maintenance_cost": { "timber": 2 },
+      "wear": 1.0,
+      "max_per_settlement": 1,
+      "description": "Keeps horses, so your barracks can train horsemen."
+    },
+    {
+      "id": "harbour",
+      "name": "Harbour",
+      "category": "military",
+      "material_costs": { "timber": 24, "stone": 10 },
+      "alt_material_costs": { "timber": 40 },
+      "work_required": 20,
+      "maintenance_cost": { "timber": 2 },
+      "wear": 1.2,
+      "max_per_settlement": 1,
+      "description": "Lets the armies of this city cross water by ship. Must stand beside open water."
     }
   ]
 }

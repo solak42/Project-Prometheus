@@ -17,6 +17,8 @@ from app.simulation.rng import FastRNG
 
 CITY_TURN = 10  # Every city thinks once in this many days, spread out so no single day is busy.
 WAR_TURN = 30
+# A city this big keeps riders and, on the coast, ships.
+CAVALRY_FROM = 16
 WALL_RING = 4
 TIMBER_KEPT = 16  # Left for the homes and farms the residents plan themselves.
 MAX_OPEN_WALLS = 6
@@ -234,6 +236,11 @@ class KingdomsSystem:
             return s.buildings_constructing < 2 and self._raise(ctx, s, "watchtower", blocked())
         if ringed and self._wall(ctx, s, {(b.x, b.y) for b in standing}, sum(1 for b in standing if b.building_type in WALL_HP and b.status == "under_construction"), blocked()):
             return True
+        if s.resident_count >= CAVALRY_FROM and s.buildings_constructing < 2:
+            if not count("stable") and self._raise(ctx, s, "stable", blocked()):
+                return True
+            if not count("harbour") and city_management.on_the_coast(ss, s, ctx.tiles) and self._raise(ctx, s, "harbour", blocked()):
+                return True
         return towers < min(4, s.resident_count // 15) and s.buildings_constructing < 2 and self._raise(ctx, s, "watchtower", blocked())
 
     def _pays(self, ctx: WarContext, s: SettlementData, kind: str) -> bool:
@@ -243,7 +250,11 @@ class KingdomsSystem:
     def _raise(self, ctx: WarContext, s: SettlementData, kind: str, blocked: Dict[Tile, str]) -> bool:
         if not self._pays(ctx, s, kind):
             return False
-        land = [t for t in city_management._reachable_tiles(ctx.ss, s, ctx.tiles, blocked) if apart(t.x, t.y, s.x, s.y) < WALL_RING]
+        bdef = ctx.ss.building_registry.get(kind)
+        land = [
+            t for t in city_management._reachable_tiles(ctx.ss, s, ctx.tiles, blocked)
+            if (kind == "harbour" or apart(t.x, t.y, s.x, s.y) < WALL_RING) and city_management._suits(bdef, t, ctx.tiles, ctx.ss.width, ctx.ss.height)
+        ]
         # Barracks stand near the square, towers out by the walls and apart from each other.
         others = [b for b in ctx.ss.buildings_by_settlement.get(s.id, ()) if b.building_type == kind and b.status != "abandoned"]
         want = WALL_RING - 1 if kind == "watchtower" else 2
@@ -291,15 +302,24 @@ class KingdomsSystem:
         serving = sum(len(a.soldiers) for a in mine)
         pool = len(mil.recruits(ss, s))
         want = int((pool + serving) * temper["serve"]) - serving
+        # One small band of riders beside the main army, even when enough serve on foot already.
+        band = next((a for a in mine if mil.mounted(a)), None)
+        horses = ss.has_completed_building(s.id, "stable") and (serving >= 4 and len(mine) < 2 if band is None else band in at_home and len(band.soldiers) < 8)
+        if horses:
+            want = max(want, 3 - (len(band.soldiers) if band else 0))
         n = min(want, pool, 5, (s.reserves.food - 2 * s.resident_count) // 6, (s.reserves.timber - 6) // 6)
         if n < 1:
             return
         # Two spearmen for every archer, and swordsmen wherever a smith has ore to spare.
         kinds = ["swordsman"] if s.reserves.ore >= 6 * n else []
+        if horses:
+            kinds.insert(0, "horseman")
         kinds.append("archer" if (serving // 3) % 3 == 2 else "spearman")
         for kind in kinds:
             try:
-                army, _ = mil.train(ctx, s, kind, n, None, False)
+                # Horses eat well: only as many as the city can feed.
+                most = min(n, max(1, (s.reserves.food - s.resident_count) // 14)) if kind == "horseman" else n
+                army, _ = mil.train(ctx, s, kind, most, None, False)
             except ValueError:
                 continue
             army.ai = True
@@ -391,7 +411,7 @@ class KingdomsSystem:
 
     def _march(self, ctx: WarContext, a: ArmyData, t: SettlementData) -> int:
         """Days the army needs to reach the city, or 0 when it cannot."""
-        return len(self.military._route(ctx, (a.x, a.y), (t.x, t.y), t.id) or ())
+        return self.military.days_to(ctx, a, (t.x, t.y), t.id)
 
     def _form_league(self, ctx: WarContext) -> None:
         """Neighbours of the player who are too weak alone agree on one city and one day."""
@@ -493,10 +513,10 @@ class KingdomsSystem:
                 if t.polity_id == self.state.polity_id and cf.wars_of(t.polity_id):
                     continue
             army = self._ready(ctx, pol, t.x, t.y)[0]
-            route = self.military._route(ctx, (army.x, army.y), (t.x, t.y), t.id)
-            if not route or len(route) > 2 * REACH:
+            days = self._march(ctx, army, t)
+            if not days or days > 2 * REACH:
                 continue
-            score = min(odds, 3.0) + (1.0 - trust) - len(route) / 40.0
+            score = min(odds, 3.0) + (1.0 - trust) - days / 40.0
             if best is None or score > best[0]:
                 best = (score, t)
         if best is None:
