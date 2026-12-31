@@ -67,6 +67,7 @@ class Person(Model):
         surf = [0.0] * (len(self.v) * 3)
         for f, (slot, limb) in zip(self.f, self.info):
             for i in f: surf[i * 3], surf[i * 3 + 1] = slot, limb
+        for i, w in enumerate(getattr(self, 'pulls', [])): surf[i * 3 + 2] = w
         me = ob.data
         if len(me.polygons) != len(self.f): print("Error: faces lost", len(me.polygons), len(self.f))
         me.attributes["_SURF"].data.foreach_set("vector", surf)

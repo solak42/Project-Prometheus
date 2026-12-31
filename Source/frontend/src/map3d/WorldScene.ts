@@ -32,6 +32,7 @@ import { modelMaterial, smokeMaterial, GROUND_GLSL, NOISE_GLSL } from "./materia
 import {
   beastGeometry, drakeGeometry, farFirGeometry, farOakGeometry, firGeometry, fishGeometry, flowerGeometry, monsterGeometry, oakGeometry, rockGeometry, slimeGeometry, tuftGeometry, wagonGeometry,
 } from "./nature";
+import { BUILDS, FLOOR_GUARDIANS, Herd, type CreatureSpec } from "./creatures";
 import { citizenLook, soldierLook, Crowd, PERSON_HEIGHT, type PersonSpec } from "./people";
 import { box, merge, paint, tube, untinted } from "./primitives";
 import {
@@ -110,6 +111,7 @@ const BEASTS: Record<string, [kind: "grazer" | "hunter" | "fish", scale: number]
 const MONSTERS: Record<string, [kind: "brute" | "slime" | "drake", scale: number]> = {
   aether_slime: ["slime", 1], thornback_direwolf: ["brute", 0.9], cinder_elemental: ["brute", 1], runestone_construct: ["brute", 1.25],
   ruin_wraith: ["slime", 1.3], gale_wyvern: ["drake", 1.2], ember_drake: ["drake", 1.45], ancient_ley_guardian: ["brute", 1.6],
+  sylvan_briarwarden: ["brute", 1.5], abyssal_stoneback: ["brute", 1.4], archon_of_ash: ["brute", 1.5], riftweaver_tempest: ["brute", 1.6], crowned_aether_sovereign: ["brute", 1.7],
 };
 const CROPS: Record<string, [kind: "sprout" | "grain", height: number, color: string]> = {
   planted: ["sprout", 0.035, "#9CC25A"], growing: ["sprout", 0.085, "#5C9A41"], ready: ["grain", 0.19, "#E8BE4E"], withered: ["grain", 0.1, "#8A7350"],
@@ -268,6 +270,7 @@ export class WorldScene {
   private readonly landmarks: Record<string, Swarm>;
   private readonly crowns: Swarm;
   private readonly crowd: Crowd;
+  private readonly herd: Herd;
   private readonly gems: Swarm;
   private readonly wallArms: Record<string, Swarm>;
   private readonly banners: Swarm;
@@ -276,8 +279,6 @@ export class WorldScene {
   private armies: ArmyView[] = [];
   private armyPos = new Map<string, THREE.Vector3>();
   private selectedArmyId: string | null = null;
-  private readonly beasts: Record<"grazer" | "hunter" | "fish", Swarm>;
-  private readonly monsters: Record<"brute" | "slime" | "drake", Swarm>;
   private readonly carts: Swarm;
 
   private readonly hoverLine: THREE.LineLoop;
@@ -310,6 +311,8 @@ export class WorldScene {
   private detailOn = true;
   private gone = false;
   private sceneryAt = { x: Infinity, z: Infinity, near: false };
+  /** The labyrinth, once found, stands in a clearing. */
+  private glade: { tx: number; ty: number } | null = null;
   private lastMarkers: MarkerInput | null = null;
   private selectedCitizenId: string | null = null;
   private readonly frustum = new THREE.Frustum();
@@ -408,9 +411,18 @@ export class WorldScene {
     this.banners = new Swarm(this.scene, bannerGeometry(), this.pawn, false);
     this.gems = new Swarm(this.scene, gemGeometry(), this.pawn, false);
     const small = (geometry: THREE.BufferGeometry) => new Swarm(this.scene, geometry, this.pawn, false);
-    this.beasts = { grazer: small(beastGeometry("grazer")), hunter: small(beastGeometry("hunter")), fish: small(fishGeometry()) };
-    this.monsters = { brute: small(monsterGeometry()), slime: small(slimeGeometry()), drake: small(drakeGeometry()) };
     this.carts = small(wagonGeometry());
+    this.herd = new Herd(
+      this.scene,
+      this.uniforms,
+      Object.fromEntries(Object.entries({ ...BEASTS, ...MONSTERS }).map(([kind, [shape, scale]]) => [kind, { shape, scale }])),
+      {
+        grazer: () => beastGeometry("grazer").rotateY(-Math.PI / 2), hunter: () => beastGeometry("hunter").rotateY(-Math.PI / 2), fish: () => fishGeometry().rotateY(-Math.PI / 2),
+        brute: monsterGeometry, slime: slimeGeometry, drake: drakeGeometry,
+      },
+      this.pawn,
+      () => this.invalidate()
+    );
 
     this.hoverLine = this.makeTileLine("#FFFFFF", 0.75);
     this.tileLine = this.makeTileLine("#5DE4F5", 1);
@@ -577,6 +589,7 @@ export class WorldScene {
     if (on === this.detailOn) return;
     this.detailOn = on;
     this.crowd.setDetailed(on);
+    this.herd.setDetailed(on);
     this.sceneryAt.x = Infinity;
     this.dressGhost();
     this.moveGhost(this.hoveredTile);
@@ -1076,28 +1089,43 @@ export class WorldScene {
 
     const showBeasts = input.layer === "threat" || input.layer === "biome" || input.layer === "resources";
     const beasts = showBeasts ? input.wildlife : [];
-    for (const s of Object.values(this.beasts)) s.begin(beasts.length * 3);
+    const wild: CreatureSpec[] = [];
     for (const w of beasts) {
       const seed = hashString(w[0]);
-      const [kind, size] = BEASTS[w[3]] ?? [w[4] === "carnivore" ? "hunter" : "grazer", 0.9];
+      const kind = w[3] in BEASTS ? w[3] : w[4] === "predator" ? "timber_wolf" : w[4] === "aquatic" ? "river_sturgeon" : "plains_stag";
       // Map colours are bright signals; coats and hides are not.
-      const coat = `#${new THREE.Color(w[6] || "#A3A38A").lerp(new THREE.Color(kind === "fish" ? "#7C93A3" : "#8A6A4C"), 0.68).getHexString()}`;
+      const color = `#${new THREE.Color(w[6] || "#A3A38A").lerp(new THREE.Color(kind === "river_sturgeon" ? "#7C93A3" : "#8A6A4C"), 0.68).getHexString()}`;
       for (let i = 0; i < Math.min(3, w[5]); i += 1) {
-        const [x, y, z] = this.ground(w[1] + 0.15 + hash01(seed, 1 + i * 5) * 0.7, w[2] + 0.15 + hash01(seed, 2 + i * 5) * 0.7);
-        this.beasts[kind].add(x, y, z, size * (0.88 + hash01(seed, 4 + i) * 0.2), hash01(seed, 3 + i * 5) * 6.28, coat);
+        wild.push({
+          id: `${w[0]}|${i}`, kind, tx: w[1] + 0.28 + hash01(seed, 1 + i * 5) * 0.44, ty: w[2] + 0.28 + hash01(seed, 2 + i * 5) * 0.44,
+          size: 0.9 + hash01(seed, 4 + i) * 0.16, color, crest: i === 0 || hash01(seed, 60 + i) < 0.5, roam: 0.26,
+        });
       }
     }
-    for (const s of Object.values(this.beasts)) s.end();
+    this.herd.set("wildlife", wild, this.animate);
 
     const otherworld = list.filter((m) => m[6] && m[6] !== "native");
     this.gems.begin(input.monsters.length + input.parties.length + input.estates.length + otherworld.length);
-    for (const s of Object.values(this.monsters)) s.begin(input.monsters.length);
+    const prowling: CreatureSpec[] = [];
     for (const m of input.monsters) {
-      const [kind, size] = MONSTERS[m[3]] ?? ["brute", 1];
-      this.monsters[kind].add(...this.ground(m[1] + 0.5, m[2] + 0.5), size, hash01(hashString(m[0]), 1) * 6.28, m[6] || "#F43F5E");
-      this.gem(m[1], m[2], 0.42, m[6] || "#F43F5E", 0.55 * size);
+      const kind = m[3] in MONSTERS ? m[3] : "runestone_construct";
+      const b = BUILDS[kind];
+      prowling.push({ id: m[0], kind, tx: m[1] + 0.5, ty: m[2] + 0.5, size: 1, color: m[6] || "#F43F5E", crest: false, roam: b.plan === "fly" ? 0.42 : 0.2 });
+      this.gem(m[1], m[2], 0.42, m[6] || "#F43F5E", (b.tall + b.lift) * b.scale - 0.02);
     }
-    for (const s of Object.values(this.monsters)) s.end();
+    if (input.labyrinth) {
+      // Whoever guards the next floor waits before the gate, on the side where the ground is most even.
+      const [id, lx, ly, , cleared] = input.labyrinth;
+      const kind = FLOOR_GUARDIANS[cleared];
+      const [cx, cy] = [lx + 0.5, ly + 0.5];
+      const home = surfaceHeight(hf, cx, cy);
+      const at = [[0, 0.95], [0.95, 0], [-0.95, 0], [0, -0.95]]
+        .map(([dx, dy]) => ({ tx: cx + dx, ty: cy + dy, h: surfaceHeight(hf, cx + dx, cy + dy) }))
+        .filter((s) => s.h > 0 && s.tx > 0.5 && s.ty > 0.5 && s.tx < hf.width - 0.5 && s.ty < hf.height - 0.5)
+        .sort((a, b) => Math.abs(a.h - home) - Math.abs(b.h - home))[0];
+      if (kind && at) prowling.push({ id: `${id}|${cleared}`, kind, tx: at.tx, ty: at.ty, size: 1, color: "#F59E0B", crest: false, roam: 0.14 });
+    }
+    this.herd.set("monsters", prowling, this.animate);
     // Adventuring parties travel as a small company under their marker.
     const company: PersonSpec[] = [];
     for (const p of input.parties) {
@@ -1123,6 +1151,11 @@ export class WorldScene {
     this.carts.end();
 
     this.labyrinthTower.visible = Boolean(input.labyrinth);
+    const glade = input.labyrinth ? { tx: input.labyrinth[1] + 0.5, ty: input.labyrinth[2] + 0.5 } : null;
+    if (glade?.tx !== this.glade?.tx || glade?.ty !== this.glade?.ty) {
+      this.glade = glade;
+      this.sceneryAt.x = Infinity;
+    }
     if (input.labyrinth) this.labyrinthTower.position.set(...this.ground(input.labyrinth[1] + 0.5, input.labyrinth[2] + 0.5));
     this.invalidate();
   }
@@ -1499,7 +1532,9 @@ export class WorldScene {
     const { width, height } = this.hf!;
     const swarms = [this.firs, this.oaks, this.farFirs, this.farOaks, this.tufts, this.flowers];
     const room = new Map<Swarm, number>(swarms.map((s) => [s, 0]));
+    const { glade } = this;
     const chosen = this.scenery.map((s) => {
+      if (glade && s.far && Math.hypot(s.item.tx - glade.tx, s.item.ty - glade.ty) < 1.7) return null;
       const close = near && Math.hypot(s.item.tx - width / 2 - x, s.item.ty - height / 2 - z) < DETAIL;
       const swarm = close ? s.near : s.far;
       if (swarm) room.set(swarm, room.get(swarm)! + 1);
@@ -1609,6 +1644,7 @@ export class WorldScene {
     this.camera.updateMatrixWorld();
     this.frustum.setFromProjectionMatrix(this.viewMatrix.multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse));
     this.crowd.update(dt, this.frustum, this.standing, this.camera.position);
+    this.herd.update(dt, this.frustum, this.standing, this.camera.position);
     if (this.armies.length > 0 && dt > 0 && this.placeBanners()) viewChanged = true;
     const chosen = this.selectedCitizenId ? this.crowd.positionOf("citizens", this.selectedCitizenId) : null;
     this.beam.visible = Boolean(chosen);
@@ -1647,6 +1683,7 @@ export class WorldScene {
       }
     });
     this.crowd.dispose();
+    this.herd.dispose();
     for (const g of this.ghostModels.values()) g.dispose();
     for (const { material } of [...Object.values(this.ghostLooks), { material: this.ghostMaterial }]) material.dispose();
     this.tileTexture?.dispose();

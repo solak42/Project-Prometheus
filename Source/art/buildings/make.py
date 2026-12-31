@@ -19,14 +19,19 @@ else:
         t = m.node_tree; em = next(n for n in t.nodes if n.type == "EMISSION"); o = next(n for n in t.nodes if n.type == "OUTPUT_MATERIAL")
         if m.name == "glow": continue
         b = t.nodes.new("ShaderNodeBsdfDiffuse"); t.links.new(em.inputs[0].links[0].from_socket, b.inputs[0]); t.links.new(b.outputs[0], o.inputs[0])
-    if name.startswith(("person_", "tool_")):
+    if name.startswith(("person_", "tool_", "beast_")):
         # Paint this person's own colours for the preview.
         own = {1: "#5E7F9C", 2: "#E0A982", 3: "#6A4226"}
         if name.endswith("soldier") or name == "tool_shield": own[1] = "#A8382F"
         surf = ob.data.attributes["_SURF"].data; col = ob.data.color_attributes["Col"].data
         for l in ob.data.loops:
             slot = round(surf[l.vertex_index].vector[0])
-            if slot: col[l.index].color = [a * b for a, b in zip(col[l.index].color, [*rgb(own[slot]), 1])]
+            if slot in own: col[l.index].color = [a * b for a, b in zip(col[l.index].color, [*rgb(own[slot]), 1])]
+        if name.startswith("beast_"):
+            far = 6.5 if name[6:] in ("drake", "wyvern") else 5 if name[6:] in ("stoneback",) else 4.6 if name[6:] in ("construct", "guardian", "cinder", "wraith", "archon", "sovereign", "tempest", "briarwarden") else 2.2 if name[6:] in ("hare", "sturgeon", "slime") else 3.4
+            picture(os.path.join(here, "out", name + "_a.png"), look=(0, 0.35 if far < 3 else 0.65, 0.05), away=far, turn=0.9, high=0.25)
+            picture(os.path.join(here, "out", name + "_b.png"), look=(0, 0.35 if far < 3 else 0.65, 0), away=far, turn=-2.4, high=0.3, px=600)
+            sys.exit()
         picture(os.path.join(here, "out", name + "_a.png"), look=(0, 0.5, 0.05), away=2.3, turn=0.5, high=0.2)
         picture(os.path.join(here, "out", name + "_b.png"), look=(0, 0.5, 0), away=2.3, turn=-2.4, high=0.25, px=600)
         sys.exit()

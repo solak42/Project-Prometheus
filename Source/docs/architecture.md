@@ -279,7 +279,7 @@ CREATE TABLE IF NOT EXISTS world_events (
 - `src/map3d/terrain.ts`: pure, unit-tested math (height field, tile picking by ray-marching, deterministic scenery placement). No three.js or DOM.
 - `src/map3d/colors.ts`: tile colours; data layers reuse the 2D ramps so both views share one legend.
 - `src/map3d/overlay.ts`: paints territory, farms, roads, trade routes, zones and grid onto a canvas draped over the terrain.
-- `src/map3d/WorldScene.ts`: three.js scene. Geometry is rebuilt only when elevation changes; seasonal updates refresh one small texture; people, trees and buildings are instanced. Frames are capped when idle to leave CPU for the simulation.
+- `src/map3d/WorldScene.ts`: three.js scene. Geometry is rebuilt only when elevation changes; seasonal updates refresh one small texture; people, trees and buildings are instanced. Frames are capped when idle to leave CPU for the simulation. `people.ts` and `creatures.ts` draw and move people, animals and monsters; their wandering is decoration and never reaches the simulation.
 - Strictly visual: scenery placement uses a coordinate hash, never the simulation RNG, and nothing is written back.
 
 ## v1.1 — Player City Building

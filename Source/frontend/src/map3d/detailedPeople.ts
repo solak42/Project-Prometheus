@@ -10,7 +10,8 @@ const FILES: Record<string, string> = Object.fromEntries(
 export const personModel = (part: string): string | undefined => FILES[part];
 export const PERSON_PARTS = Object.keys(FILES);
 
-export async function loadPerson(url: string): Promise<{ geometry: THREE.BufferGeometry; map: THREE.Texture }> {
+/** `weighted`: also read how firmly each point follows its joint, as creatures have it. */
+async function load(url: string, weighted: boolean): Promise<{ geometry: THREE.BufferGeometry; map: THREE.Texture }> {
   const { scene } = await new GLTFLoader().loadAsync(url);
   let mesh: THREE.Mesh | undefined;
   scene.traverse((o) => {
@@ -22,14 +23,16 @@ export async function loadPerson(url: string): Promise<{ geometry: THREE.BufferG
   map.anisotropy = 4;
   const source = new THREE.BufferGeometry();
   const n = kind.count;
-  const joint = new Float32Array(n * 2);
+  const size = weighted ? 3 : 2;
+  const joint = new Float32Array(n * size);
   for (let i = 0; i < n; i += 1) {
-    joint[i * 2] = Math.round(kind.getX(i));
-    joint[i * 2 + 1] = Math.round(kind.getY(i));
+    joint[i * size] = Math.round(kind.getX(i));
+    joint[i * size + 1] = Math.round(kind.getY(i));
+    if (weighted) joint[i * size + 2] = kind.getZ(i);
   }
   source.setAttribute("position", mesh.geometry.getAttribute("position"));
   source.setAttribute("uv", mesh.geometry.getAttribute("uv"));
-  source.setAttribute("aPart", new THREE.BufferAttribute(joint, 2));
+  source.setAttribute("aPart", new THREE.BufferAttribute(joint, size));
   source.setIndex(mesh.geometry.index);
   // Round where cloth and skin are round, crisp at hems and edges.
   const geometry = mergeVertices(toCreasedNormals(source, 0.84), 1e-5);
@@ -37,3 +40,5 @@ export async function loadPerson(url: string): Promise<{ geometry: THREE.BufferG
   (mesh.material as THREE.Material).dispose();
   return { geometry, map };
 }
+export const loadPerson = (url: string) => load(url, false);
+export const loadFigure = (url: string) => load(url, true);

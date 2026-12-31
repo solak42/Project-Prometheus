@@ -299,7 +299,7 @@ class Model:
         cs, ls, ss = [], [], [0.0] * (len(self.v) * 3)
         for face, m, c, l, tint in zip(self.f, self.mat, self.col, self.loc, self.tints):
             for i, q in zip(face, l):
-                cs += [*c, 1.0]
+                cs += [*(c(self.v[i]) if callable(c) else c), 1.0]
                 ls += q
                 ss[i * 3], ss[i * 3 + 1] = SURF.get(m, 0), tint
         col.data.foreach_set("color", cs)
@@ -353,6 +353,16 @@ def material(kind):
         for i, k in enumerate((lo, hi, out0, out1)): n.inputs[i + 1].default_value = k
         L(x, n.inputs[0])
         return n.outputs[0]
+    def scales(scale):
+        n = node("ShaderNodeTexVoronoi", feature="DISTANCE_TO_EDGE")
+        n.inputs["Scale"].default_value = scale
+        L(node("ShaderNodeAttribute", attribute_name="Loc").outputs["Vector"], n.inputs["Vector"])
+        return between(n.outputs[0], 0.0, 0.16, 0.42, 1.12)
+    def spots(scale):
+        n = node("ShaderNodeTexVoronoi")
+        n.inputs["Scale"].default_value = scale
+        L(node("ShaderNodeAttribute", attribute_name="Loc").outputs["Vector"], n.inputs["Vector"])
+        return between(n.outputs["Distance"], 0.24, 0.36, 0.4, 1.05)
     base = node("ShaderNodeAttribute", attribute_name="Col").outputs["Color"]
     tone = {
         "stone": lambda: math_("MULTIPLY", between(noise(38), 0.3, 0.7, 0.8, 1.16), between(noise(150), 0.35, 0.7, 0.9, 1.08)),
@@ -368,6 +378,11 @@ def material(kind):
         "hair": lambda: between(noise(120, (1, 0.1, 1), 4), 0.3, 0.7, 0.62, 1.2),
         "leather": lambda: math_("MULTIPLY", between(noise(30), 0.3, 0.7, 0.8, 1.15), between(noise(140), 0.35, 0.65, 0.92, 1.06)),
         "weave": lambda: math_("MULTIPLY", between(noise(26, (1, 0.12, 1), 2), 0.3, 0.7, 0.8, 1.1), between(noise(160), 0.35, 0.65, 0.95, 1.04)),
+        "fur": lambda: math_("MULTIPLY", between(noise(55, (1, 1, 0.16), 4), 0.3, 0.7, 0.72, 1.18), between(noise(9), 0.3, 0.7, 0.9, 1.08)),
+        "spots": lambda: math_("MULTIPLY", spots(11), between(noise(55, (1, 1, 0.16), 4), 0.3, 0.7, 0.78, 1.16)),
+        "rock": lambda: math_("MULTIPLY", math_("MULTIPLY", between(noise(12), 0.3, 0.7, 0.75, 1.2), between(noise(70), 0.35, 0.7, 0.85, 1.12)), scales(5)),
+        "scales": lambda: math_("MULTIPLY", scales(17), between(noise(8), 0.3, 0.7, 0.8, 1.15)),
+        "hide": lambda: math_("MULTIPLY", between(noise(14), 0.3, 0.7, 0.8, 1.14), between(noise(70, (1, 1, 0.3)), 0.35, 0.65, 0.9, 1.07)),
         "mail": lambda: between(noise(190, (1, 1.6, 1), 1), 0.38, 0.62, 0.5, 1.35),
         "glow": lambda: between(noise(26, where="P"), 0.3, 0.7, 0.85, 1.2),
     }[kind]()
@@ -430,7 +445,11 @@ def bake(ob, size, path):
         n.image = img
         m.node_tree.nodes.active = n
     s.render.bake.margin = 3
+    # A creature's neck moves: keep its shade off the body, and the body's off the neck.
+    away = [i for i, a in enumerate(ob.data.attributes["_SURF"].data) if round(a.vector[1]) in (6, 9, 10)] if ob.name.startswith("beast_") else []
+    for i in away: ob.data.vertices[i].co.z += 10
     bpy.ops.object.bake(type="EMIT")
+    for i in away: ob.data.vertices[i].co.z -= 10
     m = bpy.data.materials.new(ob.name + "_baked")
     m.use_nodes = True
     b = m.node_tree.nodes["Principled BSDF"]

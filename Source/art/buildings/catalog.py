@@ -1,7 +1,7 @@
 import inspect, sys, importlib
 from kit import Model
 MODELS = {}
-for name in ("house", "smithy", "watchtower", "town", "grand", "small", "defences", "centres", "people"):
+for name in ("house", "smithy", "watchtower", "town", "grand", "small", "defences", "centres", "people", "beasts", "beasts_wild", "beasts_tall"):
     try: mod = importlib.import_module(name)
     except ModuleNotFoundError as e:
         if e.name != name: raise
