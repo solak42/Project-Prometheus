@@ -6,6 +6,7 @@ from pathlib import Path
 
 from fastapi.testclient import TestClient
 
+from app.core.config import APP_VERSION
 from app.main import create_app
 
 
@@ -56,7 +57,7 @@ def test_event_search_civilization_analytics_and_diagnostics(tmp_path: Path) -> 
         diag = client.get("/api/system/diagnostics")
         assert diag.status_code == 200
         dd = diag.json()
-        assert dd["version"] == "1.1.0-dev"
+        assert dd["version"] == APP_VERSION
         assert dd["milestone"] == "Sovereign Worlds — Imperial Edition"
         assert dd["host_binding"] == "127.0.0.1:8000"
         assert dd["offline_ready"] is True

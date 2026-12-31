@@ -12,8 +12,8 @@ here = os.path.dirname(os.path.abspath(__file__))
 if what == "bake":
     bake(ob, size, os.path.join(here, "out", name + ".glb"))
 else:
-    high = 0.5 if name == "watchtower" else 0.42
-    zoom = {"watchtower": 3.6}.get(name, 2.5)
+    high = {"watchtower": 0.5, "labyrinth": 1.0}.get(name, 0.42)
+    zoom = {"watchtower": 3.6, "labyrinth": 5.6}.get(name, 2.5)
     # The baked look is lit like the game, so preview with a lit version of the same colours.
     for m in ob.data.materials:
         t = m.node_tree; em = next(n for n in t.nodes if n.type == "EMISSION"); o = next(n for n in t.nodes if n.type == "OUTPUT_MATERIAL")

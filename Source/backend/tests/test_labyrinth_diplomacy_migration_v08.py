@@ -7,6 +7,7 @@ from pathlib import Path
 
 from fastapi.testclient import TestClient
 
+from app.core.config import APP_VERSION
 from app.main import create_app
 from app.models.schemas import (
     AdventurerPartyData,
@@ -190,7 +191,7 @@ def test_v08_legends_rest_api_endpoints_and_registries(tmp_path: Path) -> None:
     app = create_app(db_path=tmp_path / "v08_api.db")
     with TestClient(app) as client:
         h = client.get("/api/health").json()
-        assert h["version"] == "1.1.0-dev"
+        assert h["version"] == APP_VERSION
         assert h["milestone"] == "Sovereign Worlds — Imperial Edition"
 
         reg = client.get("/api/registries").json()

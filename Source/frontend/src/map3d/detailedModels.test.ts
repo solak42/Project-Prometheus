@@ -10,6 +10,7 @@ describe("detailed models", () => {
       ...COTTAGES.map((_, i) => `cottage_${i}`),
       ...["encampment", "hamlet", "village", "town", "city", "ruins"].map((t) => `centre_${t}`),
       "tent",
+      "labyrinth",
     ];
     expect(Object.keys(DETAILED_MODELS).sort()).toEqual(expected.sort());
   });

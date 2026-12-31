@@ -31,8 +31,8 @@ import webbrowser
 from pathlib import Path
 from typing import List, Optional, Tuple
 
-APP_VERSION = "1.1.0-dev"
-RELEASE_LABEL = "v1.1.0-dev - Realm Awakening: Imperial Edition"
+APP_VERSION = "1.1.0-dev.8"
+RELEASE_LABEL = "v1.1.0-dev.8 - Realm Awakening: Imperial Edition"
 HOST = "127.0.0.1"
 DEFAULT_PORT = 8000
 

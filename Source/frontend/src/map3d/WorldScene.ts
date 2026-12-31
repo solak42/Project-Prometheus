@@ -124,6 +124,8 @@ const HEART: Record<string, number> = { city: 0.86, town: 0.66, village: 0.5, ha
 const NEAR_VIEW = 42;
 /** Radius around the view within which trees and grass get their full detail, in tiles. */
 const DETAIL = 26;
+/** How high the crystal floats over the foot of the labyrinth tower. */
+const CRYSTAL_HEIGHT = 1.58;
 const MAX_SMOKE = 260;
 const BAKED_LIGHT = new THREE.Color(1.3, 1.3, 1.3);
 const PUFFS = 4;
@@ -286,7 +288,8 @@ export class WorldScene {
   private readonly buildingLine: THREE.LineLoop;
   private readonly beam: THREE.Mesh;
   private readonly settlementRing: THREE.Mesh;
-  private readonly labyrinthTower: THREE.Mesh;
+  /** Floats over the labyrinth tower and slowly turns. */
+  private readonly crystal: THREE.Mesh;
 
   private readonly labels = new Map<string, Label>();
   private settlements: SettlementData[] = [];
@@ -311,8 +314,9 @@ export class WorldScene {
   private detailOn = true;
   private gone = false;
   private sceneryAt = { x: Infinity, z: Infinity, near: false };
-  /** The labyrinth, once found, stands in a clearing. */
-  private glade: { tx: number; ty: number } | null = null;
+  /** The labyrinth, once found, stands in a clearing; `gate` is the way its door looks. */
+  private glade: { tx: number; ty: number; gate: number } | null = null;
+  private crystalAt = 0;
   private lastMarkers: MarkerInput | null = null;
   private selectedCitizenId: string | null = null;
   private readonly frustum = new THREE.Frustum();
@@ -405,6 +409,12 @@ export class WorldScene {
       ...Object.fromEntries(Object.entries(this.landmarks).map(([t, s]) => [`centre_${t}`, s])),
       ...Object.fromEntries(this.cottages.map((s, i) => [`cottage_${i}`, s])),
       tent: this.tents,
+      labyrinth: new Swarm(
+        this.scene,
+        merge([tube(0.32, 0.45, 0.3, 8, 0, -0.08, 0, "#3A3350"), tube(0.17, 0.27, 1, 8, 0, 0.2, 0, "#4B4168")]),
+        this.solid,
+        true
+      ),
     };
     this.crowns = new Swarm(this.scene, paint(new THREE.OctahedronGeometry(0.075).scale(1, 1.6, 1), "#FFFFFF"), new THREE.MeshBasicMaterial({ vertexColors: true }), false);
     this.crowd = new Crowd(this.scene, this.uniforms, () => this.invalidate());
@@ -435,16 +445,12 @@ export class WorldScene {
       new THREE.TorusGeometry(1, 0.009, 6, 96).rotateX(Math.PI / 2),
       new THREE.MeshBasicMaterial({ color: "#5DE4F5", depthTest: false, transparent: true })
     );
-    this.labyrinthTower = new THREE.Mesh(
-      merge([
-        tube(0.32, 0.45, 0.3, 8, 0, -0.08, 0, "#3A3350"),
-        tube(0.17, 0.27, 1.2, 8, 0, 0.2, 0, "#4B4168"),
-        paint(new THREE.OctahedronGeometry(0.24).scale(1, 1.5, 1).translate(0, 1.75, 0), "#D7A6FF"),
-      ]),
-      this.solid
+    this.crystal = new THREE.Mesh(
+      new THREE.OctahedronGeometry(0.17).scale(1, 1.75, 1),
+      new THREE.MeshStandardMaterial({ color: "#C68BFF", emissive: "#7A2FD0", emissiveIntensity: 0.4, roughness: 0.2, flatShading: true })
     );
-    this.labyrinthTower.castShadow = true;
-    for (const o of [this.beam, this.settlementRing, this.labyrinthTower]) {
+    this.crystal.castShadow = true;
+    for (const o of [this.beam, this.settlementRing, this.crystal]) {
       o.visible = false;
       this.scene.add(o);
     }
@@ -1113,16 +1119,18 @@ export class WorldScene {
       prowling.push({ id: m[0], kind, tx: m[1] + 0.5, ty: m[2] + 0.5, size: 1, color: m[6] || "#F43F5E", crest: false, roam: b.plan === "fly" ? 0.42 : 0.2 });
       this.gem(m[1], m[2], 0.42, m[6] || "#F43F5E", (b.tall + b.lift) * b.scale - 0.02);
     }
+    let gate = 0;
     if (input.labyrinth) {
-      // Whoever guards the next floor waits before the gate, on the side where the ground is most even.
+      // Whoever guards the next floor waits before the gate, on the side where the ground is most even, and rather in front of the tower than behind it.
       const [id, lx, ly, , cleared] = input.labyrinth;
       const kind = FLOOR_GUARDIANS[cleared];
       const [cx, cy] = [lx + 0.5, ly + 0.5];
       const home = surfaceHeight(hf, cx, cy);
       const at = [[0, 0.95], [0.95, 0], [-0.95, 0], [0, -0.95]]
-        .map(([dx, dy]) => ({ tx: cx + dx, ty: cy + dy, h: surfaceHeight(hf, cx + dx, cy + dy) }))
+        .map(([dx, dy]) => ({ tx: cx + dx, ty: cy + dy, h: surfaceHeight(hf, cx + dx, cy + dy), hidden: (0.95 - dy) * 0.12 }))
         .filter((s) => s.h > 0 && s.tx > 0.5 && s.ty > 0.5 && s.tx < hf.width - 0.5 && s.ty < hf.height - 0.5)
-        .sort((a, b) => Math.abs(a.h - home) - Math.abs(b.h - home))[0];
+        .sort((a, b) => Math.abs(a.h - home) + a.hidden - Math.abs(b.h - home) - b.hidden)[0];
+      if (at) gate = Math.atan2(at.tx - cx, at.ty - cy);
       if (kind && at) prowling.push({ id: `${id}|${cleared}`, kind, tx: at.tx, ty: at.ty, size: 1, color: "#F59E0B", crest: false, roam: 0.14 });
     }
     this.herd.set("monsters", prowling, this.animate);
@@ -1150,13 +1158,12 @@ export class WorldScene {
     }
     this.carts.end();
 
-    this.labyrinthTower.visible = Boolean(input.labyrinth);
-    const glade = input.labyrinth ? { tx: input.labyrinth[1] + 0.5, ty: input.labyrinth[2] + 0.5 } : null;
-    if (glade?.tx !== this.glade?.tx || glade?.ty !== this.glade?.ty) {
+    this.crystal.visible = Boolean(input.labyrinth);
+    const glade = input.labyrinth ? { tx: input.labyrinth[1] + 0.5, ty: input.labyrinth[2] + 0.5, gate } : null;
+    if (glade?.tx !== this.glade?.tx || glade?.ty !== this.glade?.ty || glade?.gate !== this.glade?.gate) {
       this.glade = glade;
       this.sceneryAt.x = Infinity;
     }
-    if (input.labyrinth) this.labyrinthTower.position.set(...this.ground(input.labyrinth[1] + 0.5, input.labyrinth[2] + 0.5));
     this.invalidate();
   }
 
@@ -1547,7 +1554,14 @@ export class WorldScene {
     });
     for (const s of swarms) s.end();
 
-    const models = this.placed.map(({ key, at }) => {
+    const placed = [...this.placed];
+    if (glade) {
+      const [gx, gy, gz] = this.ground(glade.tx, glade.ty);
+      placed.push({ key: "labyrinth", at: [gx, gy, gz, 1, glade.gate, "#FFFFFF"] });
+      this.crystalAt = gy + CRYSTAL_HEIGHT;
+      this.crystal.position.set(gx, this.crystalAt, gz);
+    }
+    const models = placed.map(({ key, at }) => {
       const [bx, , bz] = at;
       if (!near || !this.detailOn || Math.hypot(bx - x, bz - z) >= DETAIL) return this.simple[key];
       this.wantDetailed(key);
@@ -1557,7 +1571,7 @@ export class WorldScene {
     const count = new Map<Swarm, number>(all.map((s) => [s, 0]));
     for (const m of models) count.set(m, count.get(m)! + 1);
     for (const s of all) s.begin(count.get(s)!);
-    this.placed.forEach(({ key, at: [bx, by, bz, scale, rot, color, shade, rise, cut = 0] }, i) => {
+    placed.forEach(({ key, at: [bx, by, bz, scale, rot, color, shade, rise, cut = 0] }, i) => {
       // Heights to cut at are measured on the simple model.
       models[i].add(bx, by, bz, scale, rot, color, shade, rise, (cut * models[i].height) / this.simple[key].height);
     });
@@ -1650,6 +1664,11 @@ export class WorldScene {
     this.beam.visible = Boolean(chosen);
     if (chosen) this.beam.position.set(...this.ground(chosen.x, chosen.y));
     this.layScenery(distance);
+    if (this.crystal.visible) {
+      const t = this.uniforms.uTime.value;
+      this.crystal.rotation.y = t * 0.5;
+      this.crystal.position.y = this.crystalAt + Math.sin(t * 1.1) * 0.025;
+    }
     this.fitShadows(distance, now);
     this.renderer.render(this.scene, this.camera);
     if (viewChanged) {

@@ -9,6 +9,7 @@ import time
 
 from fastapi.testclient import TestClient
 
+from app.core.config import APP_VERSION
 from app.main import create_app
 from app.simulation.citizens import CitizenSystem
 from app.simulation.engine import SimulationEngine
@@ -327,7 +328,7 @@ def test_v06_economy_api_endpoints_and_chronicle_report(tmp_path: Path) -> None:
     app = create_app(db_path=tmp_path / "v06_api.db")
     with TestClient(app) as client:
         h = client.get("/api/health").json()
-        assert h["version"] == "1.1.0-dev"
+        assert h["version"] == APP_VERSION
         assert h["milestone"] == "Sovereign Worlds — Imperial Edition"
 
         reg = client.get("/api/registries").json()

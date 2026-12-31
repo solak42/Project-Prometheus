@@ -6,6 +6,7 @@ from pathlib import Path
 
 from fastapi.testclient import TestClient
 
+from app.core.config import APP_VERSION
 from app.main import create_app
 from app.models.schemas import (
     ItemInstance,
@@ -23,7 +24,7 @@ def test_hall_of_legends_earned_only_purity_provenance_and_bloodline_lineage(tmp
     with TestClient(app) as client:
         # Health & registries check
         h = client.get("/api/health").json()
-        assert h["version"] == "1.1.0-dev"
+        assert h["version"] == APP_VERSION
         assert h["milestone"] == "Sovereign Worlds — Imperial Edition"
         regs = client.get("/api/registries").json()
         assert len(regs["otherworld_backgrounds"]) == 10

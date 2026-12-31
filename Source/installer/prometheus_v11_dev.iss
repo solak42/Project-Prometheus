@@ -1,9 +1,9 @@
-; Project Prometheus v1.1.0-dev — Sovereign Worlds (Development Build)
+; Project Prometheus v1.1.0-dev.8 — Sovereign Worlds (Development Build)
 ; Standalone Offline Windows Installer (Inno Setup 6)
 
 #define MyAppName "Project Prometheus"
-#define MyAppVersion "1.1.0-dev"
-#define MyAppVerName "Project Prometheus 1.1.0-dev — Sovereign Worlds (Dev Build)"
+#define MyAppVersion "1.1.0-dev.8"
+#define MyAppVerName "Project Prometheus 1.1.0-dev.8 — Sovereign Worlds (Dev Build)"
 #define MyAppPublisher "Project Prometheus (Local & Offline)"
 #define MyAppExeName "ProjectPrometheus.exe"
 #define MyDevDbPath "c:\Projects\Prometheus\data\prometheus.db"
@@ -20,7 +20,7 @@ AllowNoIcons=yes
 PrivilegesRequired=lowest
 PrivilegesRequiredOverridesAllowed=dialog
 OutputDir=output
-OutputBaseFilename=Project_Prometheus_Setup_1.1.0-dev
+OutputBaseFilename=Project_Prometheus_Setup_1.1.0-dev.8
 SetupIconFile=prometheus.ico
 UninstallDisplayIcon={app}\{#MyAppExeName}
 Compression=lzma2/max
@@ -48,10 +48,10 @@ Name: "{localappdata}\Project Prometheus\data\checkpoints"
 Source: "dist\ProjectPrometheus\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
-Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; IconFilename: "{app}\{#MyAppExeName}"; Comment: "Launch Project Prometheus v1.1.0-dev — Sovereign Worlds"
+Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; IconFilename: "{app}\{#MyAppExeName}"; Comment: "Launch Project Prometheus v1.1.0-dev.8 — Sovereign Worlds"
 Name: "{group}\Saved Worlds Folder"; Filename: "{localappdata}\Project Prometheus\data"; Comment: "Open persistent Project Prometheus worlds & backups folder"
 Name: "{group}\Uninstall {#MyAppName}"; Filename: "{uninstallexe}"
-Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; IconFilename: "{app}\{#MyAppExeName}"; Tasks: desktopicon; Comment: "Launch Project Prometheus v1.1.0-dev — Sovereign Worlds"
+Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; IconFilename: "{app}\{#MyAppExeName}"; Tasks: desktopicon; Comment: "Launch Project Prometheus v1.1.0-dev.8 — Sovereign Worlds"
 
 [Run]
 Filename: "{app}\{#MyAppExeName}"; Parameters: "--import-db ""{#MyDevDbPath}"""; StatusMsg: "Verifying and importing development worlds..."; Flags: runhidden waituntilterminated; Tasks: importdevdb
