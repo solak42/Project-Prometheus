@@ -6,6 +6,7 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 ## [1.1.0-dev] - 2026-12-19 — Sovereign Worlds *(Development Build — Pending Personal Approval)*
 
 ### Fixed
+- **Rival kingdoms could pause the game with an error** when two armies of the same realm marched on a city and one of them captured it (`kingdoms.py`).
 - **Opening a person while time passes** could fail with "dictionary changed size during iteration". Requests that read the live world, step, save or load now wait for the current day to end (`routes.py`, `test_api_threads_v11.py`).
 - **War casualties no longer stop the simulation**: a death in a war between realms could raise an error while settling the estate. Every war death now goes through one shared routine.
 - **Wars and roads of different worlds no longer overwrite each other** when several worlds share one save file, and worlds with wars or roads can be cloned.
@@ -24,9 +25,15 @@ This project adheres to [Semantic Versioning](https://semver.org/).
   - **Labyrinth tower**: the discovered labyrinth is a modelled tower (`art/buildings/labyrinth.py`) with a glowing gate, a rune for each of the five floors and a slowly turning crystal. Its gate looks towards the guardian, who stands in front of the tower where the ground allows.
   - **Land**: firs and broadleaved trees, rocks, grass, flowers, crops that show their growth, smoother shorelines, sharper shadows, and models for wildlife, monsters and caravans.
 - **Visible build number**: the top bar, launcher, installer and health check now name the exact development build (such as `1.1.0-dev.8`), so the launcher can tell an older window from a newer one. `test_version.py` keeps all places the same.
+- **Goals and a guided start (`goals.py`, `GoalsModal.tsx`, `GuideCard.tsx`, `src/city/guide.ts`)**:
+  - Pick one of four goals, from calm to very hard: raise a great city, beat five raids, hold the realm for five years among bold rivals, or unite ten cities. Progress and what is still missing show on the map. Winning or losing never ends the world.
+  - A guide in seven steps for new players. Steps tick themselves off from what is really in the world, and the control each step is about glows. The flag in the left bar opens both.
+  - Schema v15 (automatic backup before migration). Watching a goal never changes the simulation.
+- **Leagues**: with *Bold* rivals, neighbours who are too weak alone may join forces against you about once a year. You are told weeks ahead. Pacts hold them back for two years and alliances for three.
+- **Armies besieging the same city press on together** and share the blows of its people, yours included.
 - **Rival kingdoms (`kingdoms.py`, `CityCommandPanel.tsx`)**:
   - Off by default. On the Army page, choose *Cautious* or *Bold*: you lead the realm of the chosen city and every other realm acts for itself. Rivals build barracks, watchtowers, palisades and gates, enlist their own residents, defend each other's cities, declare war and besiege cities. They pay the same prices as you.
-  - They keep the peace for the first 180 (cautious) or 90 (bold) days. War is declared about ten days before an army sets out, and only one realm at a time goes to war with you.
+  - They keep the peace for the first 180 (cautious) or 90 (bold) days. War is declared about ten days before an army sets out, and outside of a league only one realm at a time goes to war with you.
   - You manage only the cities of your own realm, and can offer peace. If you lose every city you may choose another to lead.
   - Hostile armies now also fight each other in the open field.
   - Barracks, watchtowers and gates can be built from timber alone where stone is missing.

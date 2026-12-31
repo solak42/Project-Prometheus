@@ -314,7 +314,7 @@ def compute_simulation_hash(
                 f"AR:{a.id},{a.side},{a.x},{a.y},{a.order},{a.status},{a.count},{a.hit_points:.1f},{a.food},{a.water},{a.siege:.3f};".encode("utf-8")
             )
     if rivalry is not None:
-        hasher.update(f"RK:{rivalry.level},{rivalry.polity_id},{rivalry.since_tick};".encode("utf-8"))
+        hasher.update(f"RK:{rivalry.level},{rivalry.polity_id},{rivalry.since_tick},{rivalry.league_target_id},{rivalry.league_tick};".encode("utf-8"))
     if disasters:
         for ds in sorted(disasters, key=lambda item: item.id):
             hasher.update(

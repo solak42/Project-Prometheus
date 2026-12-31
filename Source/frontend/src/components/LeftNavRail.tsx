@@ -6,6 +6,7 @@ import {
   ChevronLeft,
   Copy,
   Cpu,
+  Flag,
   Maximize2,
   Minimize2,
   PlusCircle,
@@ -52,6 +53,7 @@ interface LeftNavRailProps {
   onInitializeLegends: () => void;
   onOpenObservatory: () => void;
   onOpenHallOfLegends: () => void;
+  onOpenGoals: () => void;
   onOpenNarrator: () => void;
   onOpenObserverConsole: () => void;
   onOpenDiagnostics: () => void;
@@ -78,6 +80,7 @@ export function LeftNavRail({
   onInitializeLegends,
   onOpenObservatory,
   onOpenHallOfLegends,
+  onOpenGoals,
   onOpenNarrator,
   onOpenObserverConsole,
   onOpenDiagnostics,
@@ -149,6 +152,18 @@ export function LeftNavRail({
           </button>
 
           <div className="rail-divider" />
+
+          <button
+            type="button"
+            className="rail-btn rail-goals"
+            onClick={onOpenGoals}
+            disabled={!world}
+            data-tooltip="Goals & Guide"
+            title="Goals and the guided start"
+            aria-label="Goals and guide"
+          >
+            <Flag size={18} />
+          </button>
 
           <button
             type="button"

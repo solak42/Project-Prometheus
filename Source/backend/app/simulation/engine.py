@@ -62,6 +62,7 @@ from app.models.schemas import (
     CitizenData,
     CitizenDetailResponse,
     CityBuildOptions,
+    GoalChoice,
     CitizenPersonalEvent,
     CivicSummary,
     CivilizationAnalyticsResponse,
@@ -163,6 +164,7 @@ from app.simulation.otherworld import OtherworldRegistry, OtherworldSystem
 from app.simulation.progression import ProgressionSystem
 from app.simulation.roads import RoadSystem
 from app.simulation import city_management
+from app.simulation.goals import GoalsSystem
 from app.simulation.kingdoms import KingdomsSystem
 from app.simulation.settlements import BuildingRegistry, SettlementSystem
 from app.simulation.species import SpeciesRegistry, get_default_species_registry
@@ -263,6 +265,7 @@ _CITY_ACTIONS = frozenset(
         "set_raids",
         "set_rivals",
         "offer_peace",
+        "set_goal",
     }
 )
 
@@ -304,6 +307,7 @@ class SimulationEngine:
         self._conflict_system = CivilizationConflictSystem()
         self._military = MilitarySystem()
         self._kingdoms = KingdomsSystem(self._military)
+        self._goals = GoalsSystem(self._kingdoms)
         self._road_system: Optional[RoadSystem] = None
         self._otherworld_registry = OtherworldRegistry()
         self._otherworld_system = OtherworldSystem(self._otherworld_registry)
@@ -1128,6 +1132,7 @@ class SimulationEngine:
         self._conflict_system.load_state(self._repo.load_conflicts(metadata.id))
         self._military.load_state(self._repo.load_armies(metadata.id))
         self._kingdoms.load_state(self._repo.load_rivalry(metadata.id))
+        self._goals.load_state(self._repo.load_goal(metadata.id))
         self._dirty_wildlife.clear()
         self._deleted_wildlife.clear()
         self._dirty_monsters.clear()
@@ -1573,6 +1578,9 @@ class SimulationEngine:
             if self._kingdoms.dirty or force_full:
                 self._repo.save_rivalry(self._active_world.id, self._kingdoms.state)
                 self._kingdoms.dirty = False
+            if self._goals.dirty or force_full:
+                self._repo.save_goal(self._active_world.id, self._goals.state)
+                self._goals.dirty = False
             if force_full:
                 self.refresh_hall_of_legends(persist=True)
         return saved
@@ -2097,6 +2105,7 @@ class SimulationEngine:
                     self._rev_civic += 1
                 if self._military.step(war):
                     self._rev_civic += 1
+                self._goals.step(war)
                 if len(self._pending_combat_records) > known_records:
                     self._combat_records = (self._pending_combat_records[known_records:][::-1] + self._combat_records)[:150]
 
@@ -3204,6 +3213,7 @@ class SimulationEngine:
         return WorldFullState(
             armies=self.get_army_views(),
             rivalry=self._kingdoms.state.model_dump(),
+            goal=self._goals.state.model_dump(),
             world=self._active_world,
             tiles=self._active_tiles,
             clock=self._clock.snapshot(),
@@ -3287,6 +3297,7 @@ class SimulationEngine:
             party_markers=party_markers,
             armies=self.get_army_views(),
             rivalry=self._kingdoms.state.model_dump(),
+            goal=self._goals.state.model_dump(),
             tower_shots=[list(t) for t in self._military.shots],
             threat_grid=self._cached_threat_grid if self._active_world.ecosystems_initialized else None,
             labyrinth_marker=labyrinth_marker,
@@ -3376,6 +3387,7 @@ class SimulationEngine:
             ],
             "armies": self.get_army_views(),
             "rivalry": self._kingdoms.state.model_dump(),
+            "goal": self._goals.state.model_dump(),
             "tower_shots": [list(t) for t in self._military.shots],
             "labyrinth_marker": (
                 [
@@ -3529,8 +3541,15 @@ class SimulationEngine:
             rebuild_territory=rebuild,
             combat_records=self._pending_combat_records,
             diplomacy=self._diplomacy,
+            dirty_diplomacy=self._dirty_diplomacy,
             yours=self._kingdoms.your_cities(),
         )
+
+    def get_goal_choices(self, settlement_id: str) -> Optional[List[GoalChoice]]:
+        s = self._settlement_system.settlements.get(settlement_id) if self._settlement_system else None
+        if s is None or s.status == "abandoned":
+            return None
+        return self._goals.choices(self._settlement_system, s)
 
     def _battles(self) -> Set[FrozenSet[str]]:
         """Pairs of realms with an army on its way to, or in front of, the other's cities."""
@@ -4207,7 +4226,7 @@ class SimulationEngine:
         ss.breached_tiles = self._military.breached_tiles()
         s = city_management.require_city(ss, req.target_settlement_id)
         action = req.intervention_type
-        if action not in ("set_rivals", "offer_peace"):
+        if action not in ("set_rivals", "offer_peace") and not (action == "set_goal" and req.goal is None):
             self._kingdoms.require_yours(s)
         x, y = s.x, s.y
         params: Dict[str, Any] = {"free": True} if req.free else {}
@@ -4307,6 +4326,9 @@ class SimulationEngine:
             summary = self._kingdoms.set_level(self._war_context(notifications, events), s, req.rivals)
         elif action == "offer_peace":
             summary = self._kingdoms.offer_peace(self._war_context(notifications, events), s)
+        elif action == "set_goal":
+            params["goal"] = req.goal
+            summary = self._goals.choose(self._war_context(notifications, events), s, req.goal) if req.goal else self._goals.give_up()
         else:  # set_auto_build
             s.management.auto_build = bool(req.auto_build)
             ss.dirty_settlements.add(s.id)

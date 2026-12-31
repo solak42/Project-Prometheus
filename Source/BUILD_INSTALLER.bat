@@ -1,6 +1,6 @@
 @echo off
 setlocal
-title Project Prometheus v1.1.0-dev.9 - Standalone Installer Builder
+title Project Prometheus v1.1.0-dev.10 - Standalone Installer Builder
 
 set "ROOT_DIR=%~dp0"
 set "VENV_PY=%ROOT_DIR%backend\.venv\Scripts\python.exe"
@@ -10,10 +10,10 @@ set "INSTALLER_DIR=%ROOT_DIR%installer"
 set "SPEC_FILE=%INSTALLER_DIR%\prometheus.spec"
 set "ISS_FILE=%INSTALLER_DIR%\prometheus_v11_dev.iss"
 set "FROZEN_EXE=%INSTALLER_DIR%\dist\ProjectPrometheus\ProjectPrometheus.exe"
-set "SETUP_EXE=%INSTALLER_DIR%\output\Project_Prometheus_Setup_1.1.0-dev.9.exe"
+set "SETUP_EXE=%INSTALLER_DIR%\output\Project_Prometheus_Setup_1.1.0-dev.10.exe"
 
 echo ====================================================================
-echo   PROJECT PROMETHEUS v1.1.0-dev.9 - Sovereign Worlds
+echo   PROJECT PROMETHEUS v1.1.0-dev.10 - Sovereign Worlds
 echo   Standalone Windows Installer Build Script (PyInstaller + Inno)
 echo ====================================================================
 

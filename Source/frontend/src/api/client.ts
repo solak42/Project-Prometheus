@@ -12,6 +12,7 @@ import type {
   ChronicleSummary,
   CitizenData,
   CityBuildOptions,
+  GoalChoice,
   CitizenDetailResponse,
   CivilizationAnalyticsResponse,
   ClockState,
@@ -289,6 +290,10 @@ export const api = {
     return requestJson<CityBuildOptions>(
       `/api/worlds/active/settlements/${encodeURIComponent(settlementId)}/build-options?free=${free}`
     );
+  },
+
+  getGoalChoices(settlementId: string): Promise<GoalChoice[]> {
+    return requestJson<GoalChoice[]>(`/api/worlds/active/settlements/${encodeURIComponent(settlementId)}/goals`);
   },
 
   listPolities(): Promise<PolityData[]> {

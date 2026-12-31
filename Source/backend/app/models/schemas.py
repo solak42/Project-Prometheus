@@ -155,6 +155,8 @@ InterventionType = Literal[
     # v1.1 rival kingdoms
     "set_rivals",
     "offer_peace",
+    # v1.1 goals
+    "set_goal",
 ]
 ChronicleScopeType = Literal["era", "recent_decade", "citizen", "bloodline", "settlement"]
 ChronicleStyleType = Literal["archival_telemetry", "chronicler_annals", "biographical_dossier"]
@@ -954,6 +956,7 @@ class SettlementManagement(BaseModel):
     raids: bool = False
     last_raid_tick: int = 0
     raids_faced: int = 0
+    raids_beaten: int = 0
 
 
 class SettlementData(BaseModel):
@@ -1834,6 +1837,7 @@ class InitializeEcosystemsRequest(BaseModel):
 class WorldFullState(BaseModel):
     armies: List[Dict[str, Any]] = Field(default_factory=list)
     rivalry: Dict[str, Any] = Field(default_factory=dict)
+    goal: Dict[str, Any] = Field(default_factory=dict)
     world: WorldMetadata
     tiles: List[TileData]
     clock: ClockState
@@ -1889,6 +1893,7 @@ class CompactMapFrame(BaseModel):
     party_markers: List[List[Any]] = Field(default_factory=list)
     armies: List[Dict[str, Any]] = Field(default_factory=list)
     rivalry: Dict[str, Any] = Field(default_factory=dict)
+    goal: Dict[str, Any] = Field(default_factory=dict)
     tower_shots: List[List[int]] = Field(default_factory=list)
     threat_grid: Optional[List[int]] = None
     labyrinth_marker: Optional[List[Any]] = None
@@ -2192,6 +2197,8 @@ class ExecuteInterventionRequest(BaseModel):
     attack_city: bool = False
     raids: Optional[bool] = None
     rivals: Optional[Literal["off", "cautious", "bold"]] = None
+    # Which goal to play for; empty gives the current one up.
+    goal: Optional[Literal["grow", "raids", "survive", "unite"]] = None
     confirmed: bool = False
 
 
@@ -2211,6 +2218,41 @@ class SoldierData(BaseModel):
     unit: str
 
 
+class GoalWon(BaseModel):
+    goal_id: str
+    title: str
+    tick: int
+
+
+class GoalData(BaseModel):
+    """The goal the player is playing for in this world, if any, and those already reached."""
+
+    goal_id: Optional[Literal["grow", "raids", "survive", "unite"]] = None
+    status: Literal["none", "active", "won", "lost"] = "none"
+    title: str = ""
+    settlement_id: Optional[str] = None
+    started_tick: int = 0
+    ended_tick: Optional[int] = None
+    progress: int = 0
+    target: int = 0
+    target_tier: Optional[SettlementTierType] = None
+    baseline: int = 0
+    # What is still missing while the goal runs, or how it ended.
+    note: str = ""
+    won: List[GoalWon] = Field(default_factory=list)
+
+
+class GoalChoice(BaseModel):
+    id: Literal["grow", "raids", "survive", "unite"]
+    title: str
+    level: str
+    description: str
+    # What choosing it switches on in the world.
+    changes: str
+    target: int
+    blocked_reason: Optional[str] = None
+
+
 class RivalryData(BaseModel):
     """Whether other realms act by themselves, and which realm the player leads."""
 
@@ -2218,6 +2260,10 @@ class RivalryData(BaseModel):
     polity_id: Optional[str] = None
     city_ids: List[str] = Field(default_factory=list)
     since_tick: int = 0
+    # Realms that joined forces against one of the player's cities, and the day they mean to stand before it.
+    league_ids: List[str] = Field(default_factory=list)
+    league_target_id: Optional[str] = None
+    league_tick: int = 0
 
 
 class ArmyData(BaseModel):

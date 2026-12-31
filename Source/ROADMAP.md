@@ -80,4 +80,5 @@ Project Prometheus is developed incrementally in versioned milestones. Each mile
 - **Player City Building**: found and manage cities, place buildings, assign villagers, and grow through the city ranks.
 - **Walls, Towers & Armies**: draw walls, build gates, watchtowers and barracks, command armies of residents, face optional raids, hunt monsters and capture cities.
 - **Rival kingdoms**: realms that fortify, raise armies and go to war by themselves, against each other and the player.
+- **Goals & Guided Start**: four goals to play for and a seven-step guide for new players.
 - Not yet included: ships and cavalry.

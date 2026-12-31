@@ -15,7 +15,7 @@ from app.core.config import (
     LEGACY_MIGRATED_WORLD_THEME,
 )
 
-SCHEMA_VERSION = 14
+SCHEMA_VERSION = 15
 
 
 def utc_now_iso() -> str:
@@ -202,6 +202,12 @@ class Database:
                         conn.execute(
                             "INSERT INTO schema_migrations (version, applied_at) VALUES (?, ?);",
                             (14, utc_now_iso()),
+                        )
+                    if 15 not in applied:
+                        self._apply_v15(conn)
+                        conn.execute(
+                            "INSERT INTO schema_migrations (version, applied_at) VALUES (?, ?);",
+                            (15, utc_now_iso()),
                         )
             finally:
                 conn.close()
@@ -1802,6 +1808,12 @@ class Database:
         """Non-destructive Schema v14 upgrade: rival kingdoms, off in every existing world."""
         if "rivalry_json" not in cls._table_columns(conn, "worlds"):
             conn.execute("ALTER TABLE worlds ADD COLUMN rivalry_json TEXT NOT NULL DEFAULT '{}';")
+
+    @classmethod
+    def _apply_v15(cls, conn: sqlite3.Connection) -> None:
+        """Non-destructive Schema v15 upgrade: goals, none chosen in any existing world."""
+        if "goal_json" not in cls._table_columns(conn, "worlds"):
+            conn.execute("ALTER TABLE worlds ADD COLUMN goal_json TEXT NOT NULL DEFAULT '{}';")
 
     @property
     def lock(self) -> threading.RLock:

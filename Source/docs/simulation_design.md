@@ -224,3 +224,10 @@ Each tile's primary resource (`resource_type`) and yield (`resource_amount`, int
 - **War**: a realm attacks only when its rested armies outweigh the target's guards, militia and towers by 1.3 (cautious) or 0.95 (bold), the target is within 22 tiles and a route exists. Allies and pact partners are never attacked. After peace, the same pair waits 240 ticks and each realm rests 90.
 - **Peace**: a realm refuses while it besieges the player, or during the first 90 ticks of a war it believes it is winning.
 - **Losing**: a captured city joins the winner and its former army disbands. A realm that dissolves without conquest stays with the player under a new name.
+
+## Version 1.1 Simulation Design Notes — Goals & Leagues
+
+- **Goals**: *grow* asks for two ranks above the current one, *raids* for 5 beaten raids, *survive* for 1,800 days with bold rivals (other days do not count), *unite* for 10 cities, or all of them in smaller worlds.
+- **Leagues** (bold only): at most once every 360 days, and only while the player is at peace, two to five realms within 32 tiles agree on the largest city they can take together. Each army leaves in time to arrive on the same day, at least ten days after the announcement.
+- **Treaties**: trade and non-aggression pacts keep a realm out of leagues for two years, alliances for three. Joining one ends the treaty.
+- **Shared sieges**: the strength of all armies in front of a city counts together, and its militia's blows are divided among them.

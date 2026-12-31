@@ -25,6 +25,11 @@ TRUCE_TICKS = 240
 REST_TICKS = 90
 PEACE_AFTER = 90
 MIN_FORCE = 3
+# Leagues: neighbours who are too weak alone join forces against the player, at most once a year.
+LEAGUE_EVERY = 360
+LEAGUE_REACH = 32
+LEAGUE_MOST = 5
+LEAGUE_NOTICE = 10
 
 # How long they leave everyone in peace, how eagerly they start wars, how sure they want to be, and who serves.
 TEMPERS: Dict[str, Dict[str, float]] = {
@@ -67,6 +72,7 @@ class KingdomsSystem:
         self.dirty = True
         if level == "off":
             st.level = "off"
+            self._end_league()
             for a in self.military.armies.values():
                 if a.ai:
                     self._call_home(ctx, a)
@@ -75,7 +81,8 @@ class KingdomsSystem:
         if pol is None or pol.status != "active":
             pol = self._found_realm(ctx, s, [s])
         if not self.active or st.polity_id != pol.id:
-            st.since_tick = ctx.tick
+            st.since_tick = st.league_tick = ctx.tick
+            self._end_league()
             for a in self.military.armies.values():
                 home = ctx.ss.settlements.get(a.home_settlement_id)
                 if a.side == "city" and home is not None:
@@ -144,6 +151,10 @@ class KingdomsSystem:
             self.military._stand_down(a, "")
         self.military.dirty.add(a.id)
 
+    def _end_league(self) -> None:
+        self.state.league_ids, self.state.league_target_id = [], None
+        self.dirty = True
+
     def _follow_borders(self, ctx: WarContext) -> None:
         """Keep up with cities that changed hands, and with realms that fell apart."""
         st, ss, gov = self.state, ctx.ss, ctx.governance
@@ -201,6 +212,10 @@ class KingdomsSystem:
             realms = sorted((p for p in ctx.governance.polities.values() if p.status == "active" and p.id != self.state.polity_id), key=lambda p: p.id)
             for p in realms:
                 self._command(ctx, p, temper, rng)
+        if self.state.league_target_id is not None:
+            self._lead_league(ctx)
+        elif self.state.level == "bold" and ctx.tick % WAR_TURN == 15 and ctx.tick - self.state.league_tick >= LEAGUE_EVERY:
+            self._form_league(ctx)
         return changed
 
     # ── Peacetime ────────────────────────────────────────────────────────────
@@ -331,7 +346,12 @@ class KingdomsSystem:
         wars = ctx.conflicts.wars_of(pol.id)
         foes = {cf.polity_b_id if cf.polity_a_id == pol.id else cf.polity_a_id for cf in wars}
         mine = self._armies(ctx, pol)
-        invaders = [a for a in mil.armies.values() if a.side == "city" and a.target_kind == "settlement" and a.target_id in pol.member_settlement_ids]
+        # Not their own: a second army may still be marching on a city the first has just taken.
+        invaders = [
+            a for a in mil.armies.values()
+            if a.side == "city" and a.target_kind == "settlement" and a.target_id in pol.member_settlement_ids and a.home_settlement_id not in pol.member_settlement_ids
+        ]
+        in_league = pol.id in self.state.league_ids
         abroad = False
         for a in mine:
             home = ss.settlements[a.home_settlement_id]
@@ -339,7 +359,7 @@ class KingdomsSystem:
                 continue
             goal = ss.settlements.get(a.target_id or "") if a.target_kind == "settlement" else None
             over = goal is not None and goal.polity_id is not None and goal.polity_id not in foes
-            hopeless = a.note.endswith("too strong to take with this army.")
+            hopeless = a.note.endswith("too strong to take with this army.") and not (in_league and a.target_id == self.state.league_target_id and ctx.tick < self.state.league_tick + LEAGUE_NOTICE)
             needed = any(i.target_id == home.id and apart(i.x, i.y, home.x, home.y) <= 10 for i in invaders) and a.siege < 0.5
             if a.order == "guard" or over or hopeless or needed:
                 self._call_home(ctx, a)
@@ -353,13 +373,90 @@ class KingdomsSystem:
             help_ = [a for a in self._ready(ctx, pol, inv.x, inv.y, 16) if a.home_settlement_id != t.id]
             if help_ and sum(a.power for a in help_) >= 0.6 * inv.power:
                 self._send(ctx, help_, inv.x, inv.y, False)
-        if abroad or invaders:
+        if abroad or invaders or in_league:
             return
         if foes:
             goals = [ss.settlements[sid] for fid in sorted(foes) if fid in ctx.governance.polities for sid in self._members(ctx, ctx.governance.polities[fid])]
             self._strike(ctx, pol, goals, temper["margin"])
         elif ctx.tick % WAR_TURN == 5 and ctx.tick - self.state.since_tick >= temper["grace"]:
             self._consider_war(ctx, pol, temper, rng)
+
+    # ── Leagues ──────────────────────────────────────────────────────────────
+
+    def _loyal(self, ctx: WarContext, p: PolityData, me: PolityData) -> bool:
+        """Whether a treaty still holds this realm back. Pacts may break from the second year, alliances from the third."""
+        rel = ctx.diplomacy.get("dip-" + "-".join(sorted((p.id, me.id))))
+        years = (ctx.tick - self.state.since_tick) // LEAGUE_EVERY
+        return rel is not None and ((rel.state == "alliance" and years < 3) or (rel.state in ("trade_pact", "non_aggression") and years < 2))
+
+    def _march(self, ctx: WarContext, a: ArmyData, t: SettlementData) -> int:
+        """Days the army needs to reach the city, or 0 when it cannot."""
+        return len(self.military._route(ctx, (a.x, a.y), (t.x, t.y), t.id) or ())
+
+    def _form_league(self, ctx: WarContext) -> None:
+        """Neighbours of the player who are too weak alone agree on one city and one day."""
+        st, gov, cf = self.state, ctx.governance, ctx.conflicts
+        me = gov.polities.get(st.polity_id or "")
+        if me is None or cf.wars_of(me.id):
+            return
+        free = [
+            p for p in sorted(gov.polities.values(), key=lambda p: p.id)
+            if p.status == "active" and p.id != me.id and not cf.wars_of(p.id) and not self._loyal(ctx, p, me)
+            and cf.last_peace(p.id, me.id) <= ctx.tick - TRUCE_TICKS
+        ]
+        best = None
+        for sid in st.city_ids:
+            t = ctx.ss.settlements[sid]
+            need = self._resistance(ctx, t)
+            power = {p.id: sum(a.power for a in self._ready(ctx, p, t.x, t.y, LEAGUE_REACH) if self._march(ctx, a, t)) for p in free}
+            band: List[PolityData] = []
+            for p in sorted(free, key=lambda p: (-power[p.id], p.id)):
+                if power[p.id] and len(band) < LEAGUE_MOST and (len(band) < 2 or sum(power[q.id] for q in band) < need * TEMPERS["bold"]["margin"]):
+                    band.append(p)
+            odds = sum(power[p.id] for p in band) / max(1.0, need)
+            # The biggest prize they can take, not the easiest.
+            if len(band) >= 2 and odds >= TEMPERS["bold"]["margin"] and (best is None or (t.resident_count, t.id) > (best[0].resident_count, best[0].id)):
+                best = (t, band)
+        if best is None:
+            return
+        t, band = best
+        armies = [a for p in band for a in self._ready(ctx, p, t.x, t.y, LEAGUE_REACH)]
+        st.league_ids, st.league_target_id = [p.id for p in band], t.id
+        st.league_tick = ctx.tick + LEAGUE_NOTICE + max(self._march(ctx, a, t) for a in armies)
+        self.dirty = True
+        for p in band:
+            cf.declare(ctx.world_id, ctx.tick, p, me, f"{p.name} joined a league against {t.name}.")
+            rel = ctx.diplomacy.get("dip-" + "-".join(sorted((p.id, me.id))))
+            if rel is not None:
+                if rel.state in ("alliance", "trade_pact", "non_aggression"):
+                    ctx.events.append(("CONFLICT", f"{p.name} broke its treaty with {me.name}."))
+                rel.state, rel.trust, rel.last_change_tick = "dispute", min(rel.trust, 0.15), ctx.tick
+                ctx.dirty_diplomacy.add(rel.id)
+        names = ", ".join(p.name for p in band[:-1]) + f" and {band[-1].name}"
+        ctx.announce(
+            "A LEAGUE AGAINST YOU",
+            f"{names} joined forces to take {t.name}. Together they have {people(sum(len(a.soldiers) for a in armies), 'soldier', 'soldiers')} "
+            f"and mean to stand before it in {st.league_tick - ctx.tick} days.",
+        )
+
+    def _lead_league(self, ctx: WarContext) -> None:
+        """Each army leaves in time to arrive with the others."""
+        st, gov = self.state, ctx.governance
+        t = ctx.ss.settlements.get(st.league_target_id or "")
+        members = [p for i in st.league_ids if (p := gov.polities.get(i)) is not None and p.status == "active" and ctx.conflicts.between(p.id, st.polity_id or "") is not None]
+        if t is None or t.status == "abandoned" or not self.is_yours(t) or not members:
+            self._end_league()
+            return
+        out = [a for p in members for a in self._armies(ctx, p) if a.target_kind == "settlement" and a.target_id == t.id]
+        if ctx.tick > st.league_tick and not out:  # Beaten back, or never came.
+            self._end_league()
+            return
+        if ctx.tick <= st.league_tick:
+            for p in members:
+                for a in self._ready(ctx, p, t.x, t.y, LEAGUE_REACH):
+                    days = self._march(ctx, a, t)
+                    if days and ctx.tick + days >= st.league_tick:
+                        self._send(ctx, [a], t.x, t.y, True)
 
     def _odds(self, ctx: WarContext, pol: PolityData, t: SettlementData) -> float:
         force = sum(a.power for a in self._ready(ctx, pol, t.x, t.y))

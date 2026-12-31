@@ -15,6 +15,7 @@ from app.core.config import (
 )
 from app.models.schemas import (
     ArmyData,
+    GoalData,
     RivalryData,
     ActiveSpellBuff,
     AdventurerPartyData,
@@ -3399,6 +3400,24 @@ class WorldRepository:
             try:
                 with conn:
                     conn.execute("UPDATE worlds SET rivalry_json = ? WHERE id = ?;", (state.model_dump_json(), world_id))
+            finally:
+                conn.close()
+
+    def load_goal(self, world_id: str) -> GoalData:
+        with self._db.lock:
+            conn = self._db.connect()
+            try:
+                row = conn.execute("SELECT goal_json FROM worlds WHERE id = ?;", (world_id,)).fetchone()
+                return GoalData(**json.loads(row["goal_json"] or "{}")) if row else GoalData()
+            finally:
+                conn.close()
+
+    def save_goal(self, world_id: str, state: GoalData) -> None:
+        with self._db.lock:
+            conn = self._db.connect()
+            try:
+                with conn:
+                    conn.execute("UPDATE worlds SET goal_json = ? WHERE id = ?;", (state.model_dump_json(), world_id))
             finally:
                 conn.close()
 

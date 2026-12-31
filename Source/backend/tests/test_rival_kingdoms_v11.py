@@ -233,3 +233,115 @@ def test_v13_database_upgrades(tmp_path: Path) -> None:
     con.close()
     repo = WorldRepository(Database(tmp_path / "city.db"))
     assert SCHEMA_VERSION >= 14 and repo.load_rivalry(wid).level == "off"
+
+
+def _league_ground(tmp_path: Path):
+    """The player's city between two rival realms that are each too weak for it."""
+    eng, s, t = _realms(tmp_path, mine=30, theirs=20)
+    ctx = eng._war_context([], [])
+    x, y = next(
+        (o.x, o.y) for o in eng._active_tiles
+        if 9 <= apart(o.x, o.y, s.x, s.y) <= 15 and apart(o.x, o.y, t.x, t.y) > 6 and 6 <= o.x < 58 and 6 <= o.y < 58 and o.biome == "plains"
+        and 0 < len(eng._military._route(ctx, (s.x, s.y), (o.x, o.y), None) or ()) <= 26
+    )
+    rec = _act(
+        eng, "found_settlement", x=x, y=y, settlement_name="Otherton", settlement_tier="town", population_count=20,
+        species_id="human", is_capital=True, polity_name="Other Realm",
+    )
+    u = eng.settlements.settlements[rec.target_id]
+    if eng._kingdoms.is_yours(u):  # Founded cities join the player; this one is meant to be a rival.
+        gov = eng._governance_system
+        gov.polities[s.polity_id].member_settlement_ids.remove(u.id)
+        u.polity_id = None
+        eng._kingdoms._found_realm(eng._war_context([], []), u, [u])
+        eng._kingdoms._follow_borders(eng._war_context([], []))
+    _stock(u, food=300, water=300, timber=300, stone=60, ore=0, clay=20)
+    return eng, s, t, u
+
+
+def test_neighbours_form_a_league_and_arrive_together(tmp_path: Path) -> None:
+    eng, s, t, u = _league_ground(tmp_path)
+    K = eng._kingdoms
+    a, b = _host(eng, t, 10), _host(eng, u, 10)
+    ctx = eng._war_context([], [])
+    alone = max(K._odds(ctx, eng._governance_system.polities[c.polity_id], s) for c in (t, u))
+    K._resistance = lambda c, city: 1.4 * max(a.power, b.power)  # Too much for either, not for both.
+    K._form_league(ctx)
+    st = K.state
+    assert set(st.league_ids) == {t.polity_id, u.polity_id} and st.league_target_id == s.id, alone
+    title, news = ctx.notifications[-1][1:3]
+    assert title == "A LEAGUE AGAINST YOU" and s.name in news and "20 soldiers" in news
+    assert eng._conflict_system.between(t.polity_id, s.polity_id) and eng._conflict_system.between(u.polity_id, s.polity_id)
+    assert a.order == b.order == "guard", "there is time to prepare"
+    before = {}
+    while ctx.tick < st.league_tick:
+        ctx.tick += 1
+        eng._clock._tick = ctx.tick
+        K._lead_league(ctx)
+        for army in (a, b):
+            if army.order == "attack":
+                before.setdefault(army.id, ctx.tick + K._march(ctx, army, s))
+        if len(before) == 2:
+            break
+    assert len(before) == 2 and max(before.values()) - min(before.values()) <= 1
+
+
+def test_treaties_hold_leagues_back_for_a_while(tmp_path: Path) -> None:
+    eng, s, t, _ = _league_ground(tmp_path)
+    K, gov, ctx = eng._kingdoms, eng._governance_system, eng._war_context([], [])
+    me, them = gov.polities[s.polity_id], gov.polities[t.polity_id]
+    key = "dip-" + "-".join(sorted((me.id, them.id)))
+    for state, years in (("trade_pact", 2), ("alliance", 3)):
+        ctx.diplomacy[key] = DiplomaticRelationData(
+            id=key, world_id=eng.active_world_id, polity_a_id=me.id, polity_a_name=me.name, polity_b_id=them.id, polity_b_name=them.name, state=state,
+        )
+        ctx.tick = K.state.since_tick + 360 * years - 1
+        assert K._loyal(ctx, them, me)
+        ctx.tick += 1
+        assert not K._loyal(ctx, them, me)
+
+
+def _split(eng, a):
+    """Half of an army under its own banner."""
+    b = a.model_copy(deep=True, update={"id": "army-0777", "name": "Second Guard"})
+    half = len(a.soldiers) // 2
+    a.soldiers, b.soldiers = a.soldiers[:half], b.soldiers[half:]
+    eng._military.armies[b.id] = b
+    return b
+
+
+def test_a_second_army_does_not_trip_over_a_city_its_realm_just_took(tmp_path: Path) -> None:
+    eng, s, t = _realms(tmp_path)
+    first = _host(eng, t, 12)
+    second = _split(eng, first)
+    ctx = eng._war_context([], [])
+    gov = eng._governance_system
+    gov.polities[t.polity_id].member_settlement_ids.append(s.id)
+    gov.polities[s.polity_id].member_settlement_ids.remove(s.id)
+    s.polity_id = t.polity_id
+    for a in (first, second):
+        a.order, a.target_kind, a.target_id, a.x, a.y = "attack", "settlement", s.id, s.x + 2, s.y
+    from app.simulation.rng import FastRNG
+
+    eng._kingdoms._command(ctx, gov.polities[t.polity_id], TEMPERS["bold"], FastRNG.from_stream("x", "y"))
+    assert all(a.order != "attack" for a in (first, second)), "they go home"
+
+
+def test_armies_before_the_same_city_press_on_together(tmp_path: Path) -> None:
+    from app.simulation.rng import FastRNG
+
+    eng, s, t = _realms(tmp_path)
+    a = _host(eng, t, 12)
+    b = _split(eng, a)
+    ctx = eng._war_context([], [])
+    siege = []
+    for with_help in (False, True):
+        a.siege = 0.0
+        for army in (a, b):
+            army.order, army.target_kind, army.target_id = "attack", "settlement", s.id
+            army.x, army.y = (s.x + 1, s.y) if army is a or with_help else (t.x, t.y)
+        for sold in eng._military.of_city(s.id):
+            sold.soldiers = []
+        eng._military._besiege(ctx, a, t, s, eng._military._soldiers(a, ctx), FastRNG.from_stream("x", "y"))
+        siege.append((a.siege, a.note))
+    assert siege[1][0] > siege[0][0]

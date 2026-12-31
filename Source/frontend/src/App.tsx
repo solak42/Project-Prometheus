@@ -8,6 +8,8 @@ import { ConfirmDialog } from "./components/ConfirmDialog";
 import { DiagnosticsModal } from "./components/DiagnosticsModal";
 import { FantasyMusicPlayer } from "./components/FantasyMusicPlayer";
 import { FamilyTreeModal } from "./components/FamilyTreeModal";
+import { GoalsModal } from "./components/GoalsModal";
+import { GuideCard, loadGuide, saveGuide, type GuideMemory } from "./components/GuideCard";
 import { HallOfLegendsModal } from "./components/HallOfLegendsModal";
 import { InspectorPanel, type RightTab } from "./components/InspectorPanel";
 import { InterventionModal } from "./components/InterventionModal";
@@ -58,6 +60,7 @@ import type {
   OtherworldSummary,
   ArmyView,
   RivalryState,
+  GoalState,
   PartyMarker,
   TowerShot,
   PerformanceTelemetry,
@@ -277,6 +280,9 @@ export function App() {
   const [partyMarkers, setPartyMarkers] = useState<PartyMarker[]>([]);
   const [armies, setArmies] = useState<ArmyView[]>([]);
   const [rivalry, setRivalry] = useState<RivalryState | null>(null);
+  const [goal, setGoal] = useState<GoalState | null>(null);
+  const [goalsOpen, setGoalsOpen] = useState(false);
+  const [guide, setGuide] = useState<GuideMemory>(() => loadGuide());
   const [towerShots, setTowerShots] = useState<TowerShot[]>([]);
   const [threatGrid, setThreatGrid] = useState<number[] | null>(null);
   const [labyrinthMarker, setLabyrinthMarker] = useState<LabyrinthMarker | null>(null);
@@ -438,6 +444,7 @@ export function App() {
         setPartyMarkers([]);
         setArmies([]);
         setRivalry(null);
+        setGoal(null);
         setTowerShots([]);
         setThreatGrid(null);
         setLabyrinthMarker(null);
@@ -503,6 +510,7 @@ export function App() {
       );
       setArmies(state.armies ?? []);
       setRivalry(state.rivalry ?? null);
+      setGoal(state.goal ?? null);
       setTowerShots([]);
       setPartyMarkers(
         (state.parties ?? [])
@@ -601,6 +609,7 @@ export function App() {
         const { armies: marching = [], tower_shots: shots = [] } = frame;
         setArmies((old) => (old.length === 0 && marching.length === 0 ? old : marching));
         if (frame.rivalry) setRivalry((old) => (JSON.stringify(old) === JSON.stringify(frame.rivalry) ? old : frame.rivalry!));
+        if (frame.goal) setGoal((old) => (JSON.stringify(old) === JSON.stringify(frame.goal) ? old : frame.goal!));
         setTowerShots((old) => (old.length === 0 && shots.length === 0 ? old : shots));
         if (frame.threat_grid !== undefined) setThreatGrid(frame.threat_grid ?? null);
         if (frame.labyrinth_marker !== undefined) setLabyrinthMarker(frame.labyrinth_marker ?? null);
@@ -1018,6 +1027,7 @@ export function App() {
 
   const anyModalOpen =
     settingsOpen ||
+    goalsOpen ||
     genesisOpen ||
     diagnosticsOpen ||
     worldMgrOpen ||
@@ -1049,6 +1059,10 @@ export function App() {
     toast: showToast,
   });
   const { open: openBuilder } = builder;
+  const updateGuide = useCallback((next: GuideMemory) => {
+    setGuide(next);
+    saveGuide(next);
+  }, []);
 
   // Global keyboard shortcuts (ignored when typing in inputs/textareas/selects)
   useEffect(() => {
@@ -1060,6 +1074,7 @@ export function App() {
       }
       if (e.key === "Escape") {
         if (settingsOpen) setSettingsOpen(false);
+        else if (goalsOpen) setGoalsOpen(false);
         else if (genesisOpen) setGenesisOpen(false);
         else if (diagnosticsOpen) setDiagnosticsOpen(false);
         else if (worldMgrOpen) setWorldMgrOpen(false);
@@ -1134,6 +1149,7 @@ export function App() {
     observatoryOpen,
     observerOpen,
     settingsOpen,
+    goalsOpen,
     showToast,
     updateLayout,
     worldMgrOpen,
@@ -1216,6 +1232,7 @@ export function App() {
             onInitializeLegends={() => activeWorld && void handleInitializeEcosystems(activeWorld.id)}
             onOpenObservatory={() => setObservatoryOpen(true)}
             onOpenHallOfLegends={() => setHallOpen(true)}
+            onOpenGoals={() => setGoalsOpen(true)}
             onOpenNarrator={() => setNarratorOpen(true)}
             onOpenObserverConsole={() => setObserverOpen(true)}
             onOpenDiagnostics={() => setDiagnosticsOpen(true)}
@@ -1260,6 +1277,21 @@ export function App() {
               onSelectSettlementId={handleSelectSettlementFromMap}
               onFpsSample={setCanvasFps}
             />
+            {activeWorld?.awakened && (
+              <GuideCard
+                key={activeWorld.id}
+                worldId={activeWorld.id}
+                builder={builder}
+                buildings={buildings}
+                armies={armies}
+                goal={goal}
+                running={clock.running}
+                memory={guide}
+                onMemory={updateGuide}
+                onRun={() => void handleToggleRun()}
+                onOpenGoals={() => setGoalsOpen(true)}
+              />
+            )}
           </div>
 
           {builder.active && (
@@ -1491,6 +1523,17 @@ export function App() {
           onStateMutated={handleObserverStateMutated}
         />
       )}
+
+      <GoalsModal
+        open={goalsOpen}
+        builder={builder}
+        goal={goal}
+        onClose={() => setGoalsOpen(false)}
+        onStartGuide={() => {
+          setGoalsOpen(false);
+          updateGuide({ ...guide, mode: "on", folded: false, done: { ...guide.done, [activeWorld?.id ?? ""]: [] } });
+        }}
+      />
 
       <ObservatoryModal
         open={observatoryOpen}

@@ -151,7 +151,8 @@ export type InterventionType =
   | "disband_army"
   | "set_raids"
   | "set_rivals"
-  | "offer_peace";
+  | "offer_peace"
+  | "set_goal";
 export type CityJob = "build" | "food" | "timber" | "stone" | "clay" | "ore";
 export type ChronicleScopeType = "era" | "recent_decade" | "citizen" | "bloodline" | "settlement";
 export type ChronicleStyleType = "archival_telemetry" | "chronicler_annals" | "biographical_dossier";
@@ -781,6 +782,7 @@ export interface SettlementManagement {
   raids: boolean;
   last_raid_tick: number;
   raids_faced: number;
+  raids_beaten: number;
 }
 
 export interface BuildOption {
@@ -803,7 +805,32 @@ export interface ArmyUnitOption {
   blocked_reason: string | null;
 }
 
-/** A city's army, or raiders on their way to one. */
+export type GoalId = "grow" | "raids" | "survive" | "unite";
+/** What the player is playing for in this world. Measured by the simulation. */
+export interface GoalState {
+  goal_id: GoalId | null;
+  status: "none" | "active" | "won" | "lost";
+  title: string;
+  settlement_id: string | null;
+  started_tick: number;
+  ended_tick: number | null;
+  progress: number;
+  target: number;
+  target_tier: SettlementTierType | null;
+  note: string;
+  won: Array<{ goal_id: string; title: string; tick: number }>;
+}
+
+export interface GoalChoice {
+  id: GoalId;
+  title: string;
+  level: string;
+  description: string;
+  changes: string;
+  target: number;
+  blocked_reason: string | null;
+}
+
 export type RivalLevel = "off" | "cautious" | "bold";
 /** Whether other realms act by themselves, and which one the player leads. */
 export interface RivalryState {
@@ -813,6 +840,7 @@ export interface RivalryState {
   since_tick: number;
 }
 
+/** A city's army, or raiders on their way to one. */
 export interface ArmyView {
   id: string;
   name: string;
@@ -1609,6 +1637,7 @@ export interface DungeonStateResponse {
 export interface WorldFullState {
   armies?: ArmyView[];
   rivalry?: RivalryState;
+  goal?: GoalState;
   world: WorldMetadata;
   tiles: TileData[];
   clock: ClockState;
@@ -1664,6 +1693,7 @@ export interface CompactMapFrame {
   party_markers?: PartyMarker[];
   armies?: ArmyView[];
   rivalry?: RivalryState;
+  goal?: GoalState;
   tower_shots?: TowerShot[];
   threat_grid?: number[] | null;
   labyrinth_marker?: LabyrinthMarker | null;
@@ -1918,6 +1948,8 @@ export interface ExecuteInterventionRequest {
   attack_city?: boolean;
   raids?: boolean | null;
   rivals?: RivalLevel | null;
+  /** Which goal to play for; null gives the current one up. */
+  goal?: GoalId | null;
   confirmed: boolean;
 }
 
@@ -2231,6 +2263,7 @@ export interface MapFrameDeltaResponse {
   party_markers?: PartyMarker[];
   armies?: ArmyView[];
   rivalry?: RivalryState;
+  goal?: GoalState;
   tower_shots?: TowerShot[];
   labyrinth_marker?: LabyrinthMarker | null;
   disasters?: WorldDisasterData[];

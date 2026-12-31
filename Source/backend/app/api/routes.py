@@ -38,6 +38,7 @@ from app.models.schemas import (
     EnableOtherworldRequest,
     EventSearchResponse,
     CityBuildOptions,
+    GoalChoice,
     ExecuteInterventionRequest,
     FamilyTreeResponse,
     GenerateChronicleRequest,
@@ -256,6 +257,14 @@ async def get_city_build_options(settlement_id: str, request: Request, free: boo
     if options is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="That city no longer exists.")
     return options
+
+
+@router.get("/worlds/active/settlements/{settlement_id}/goals", response_model=List[GoalChoice])
+async def get_goal_choices(settlement_id: str, request: Request) -> List[GoalChoice]:
+    choices = _engine(request).get_goal_choices(settlement_id)
+    if choices is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="That city no longer exists.")
+    return choices
 
 
 @router.get("/worlds/active/polities", response_model=List[PolityData])

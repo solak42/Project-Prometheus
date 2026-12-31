@@ -1,0 +1,237 @@
+/* Guide and goals: a small stack on the map, and the window where goals are chosen. */
+.guide-stack {
+  position: absolute;
+  z-index: 12;
+  top: 56px;
+  left: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 264px;
+  max-width: calc(100% - 90px);
+  pointer-events: none;
+}
+.guide-card {
+  box-sizing: border-box;
+  padding: 9px 11px;
+  border: 1px solid var(--accent-gold);
+  border-radius: 6px;
+  background: var(--bg-panel);
+  color: var(--text-primary);
+  font-size: 12px;
+  line-height: 1.4;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
+  pointer-events: auto;
+}
+.guide-card header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--accent-gold);
+}
+.guide-title {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-primary);
+  font: inherit;
+  font-weight: 700;
+  text-align: left;
+}
+button.guide-title {
+  cursor: pointer;
+}
+button.guide-title:hover {
+  text-decoration: underline;
+}
+.guide-count {
+  color: var(--text-muted);
+  font-size: 11px;
+  white-space: nowrap;
+}
+.guide-icon {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+.guide-icon:hover {
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+}
+.guide-card p {
+  margin: 6px 0 0;
+  color: var(--text-secondary);
+}
+.guide-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+.guide-card.is-goal > .btn {
+  margin-top: 8px;
+}
+.guide-bar {
+  height: 5px;
+  margin-top: 7px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: var(--border-subtle);
+  box-shadow: inset 0 0 0 1px var(--border-subtle);
+}
+.guide-bar > span {
+  display: block;
+  height: 100%;
+  background: var(--accent-gold);
+}
+.is-won .guide-bar > span {
+  background: var(--emerald);
+}
+.is-lost .guide-bar > span {
+  background: var(--danger);
+}
+.guide-card.is-lost {
+  border-color: var(--danger);
+}
+
+/* The control the current step is about */
+@keyframes guide-glow {
+  50% {
+    box-shadow: 0 0 0 4px rgba(255, 216, 77, 0.35);
+  }
+}
+[data-guide="open"] .hud-build-btn,
+[data-guide="build"] .city-grid,
+[data-guide="run"] .tb2-playback > .tb2-btn:first-child,
+[data-guide="work"] .city-jobs,
+[data-guide="barracks"] .city-slot[aria-label^="Barracks"],
+[data-guide="army"] .city-col-train,
+[data-guide="goal"] .rail-goals {
+  outline: 2px solid #ffd84d;
+  outline-offset: 1px;
+  animation: guide-glow 1.6s ease-in-out infinite;
+}
+[data-guide="army"] .city-col-train,
+[data-guide="build"] .city-grid {
+  outline-offset: -2px;
+}
+[data-reduced-motion="true"][data-guide] :is(.hud-build-btn, .city-grid, .tb2-btn, .city-jobs, .city-slot, .city-col-train, .rail-goals) {
+  animation: none;
+}
+
+.modal-panel.goals-panel {
+  width: min(720px, 92vw);
+}
+.goals-body {
+  overflow-y: auto;
+  font-size: 13px;
+  line-height: 1.45;
+}
+.goals-body p {
+  margin: 4px 0 0;
+}
+.goals-now {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  margin-bottom: 14px;
+  padding: 10px 12px;
+  border: 1px solid var(--accent-gold);
+  border-radius: 6px;
+}
+.goals-now > div:first-child {
+  flex: 1;
+  min-width: 0;
+}
+.goals-now .guide-bar {
+  flex: 0 0 100%;
+}
+.goals-now.is-won {
+  border-color: var(--emerald);
+}
+.goals-now.is-lost {
+  border-color: var(--danger);
+}
+.goals-city {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.goals-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(270px, 1fr));
+  gap: 10px;
+}
+.goals-choice {
+  display: flex;
+  flex-direction: column;
+  padding: 10px 12px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 6px;
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+}
+.goals-choice header {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+.goals-choice .btn {
+  align-self: flex-start;
+  margin-top: auto;
+}
+.goals-choice p:last-of-type {
+  margin-bottom: 10px;
+}
+.goals-choice.is-off > :not(.muted) {
+  opacity: 0.55;
+}
+.goals-level {
+  color: var(--text-muted);
+  font-size: 11px;
+  white-space: nowrap;
+}
+.goals-level.lv-survive,
+.goals-level.lv-unite {
+  color: var(--danger);
+}
+.goals-level.lv-raids {
+  color: var(--amber);
+}
+.goals-level.lv-grow {
+  color: var(--emerald);
+}
+.goals-won {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 12px !important;
+}
+.goals-foot {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 14px;
+  border-top: 1px solid var(--border-subtle);
+}
+.goals-panel .modal-header .icon-btn {
+  display: grid;
+  place-items: center;
+  padding: 0;
+}
+.goals-panel .modal-header .icon-btn svg {
+  flex-shrink: 0;
+  width: 16px;
+  height: 16px;
+}

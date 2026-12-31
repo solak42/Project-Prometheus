@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Dict
 
 APP_NAME = "Project Prometheus"
-APP_VERSION = "1.1.0-dev.9"
+APP_VERSION = "1.1.0-dev.10"
 MILESTONE_NAME = "Sovereign Worlds — Imperial Edition"
 
 HOST = "127.0.0.1"

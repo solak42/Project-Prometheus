@@ -307,3 +307,10 @@ CREATE TABLE IF NOT EXISTS world_events (
 - While rivals are on, the abstract realm wars in `conflicts.py` no longer kill, displace or transfer cities; real armies do that (`battles`).
 - Orders `set_rivals` and `offer_peace` use the audited intervention route. Frames and the full state carry `rivalry`; army views carry `ai` and `foe`.
 - Schema v14 adds `worlds.rivalry_json`. The state enters `simulation_hash` only when rivals are in use.
+
+## v1.1 — Goals & Guided Start
+
+- `simulation/goals.py`: `GoalsSystem` holds one goal per world and measures it once per tick, after the day's fighting. It only reads the world and is not part of `simulation_hash`; choosing a goal may turn on raids or rivals through the same switches the player has.
+- The order `set_goal` uses the audited intervention route; without a goal it gives the current one up. `GET /api/worlds/active/settlements/{id}/goals` lists the choices for a city. Frames and the full state carry `goal`.
+- `src/city/guide.ts` derives finished guide steps from the world. Only the guide's own memory (on or off, finished steps) is kept in the browser.
+- Schema v15 adds `worlds.goal_json`. Leagues live in `worlds.rivalry_json`; `SettlementManagement.raids_beaten` counts beaten raids.

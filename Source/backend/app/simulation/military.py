@@ -102,6 +102,7 @@ class WarContext:
     rebuild_territory: Callable[[], None]
     combat_records: List[Any] = field(default_factory=list)
     diplomacy: Dict[str, Any] = field(default_factory=dict)
+    dirty_diplomacy: Set[str] = field(default_factory=set)
     # The player's cities while rival kingdoms act; news that touches none of them stays in the chronicle.
     yours: Optional[Set[str]] = None
 
@@ -784,6 +785,8 @@ class MilitarySystem:
             ending = "were wiped out" if band.count == 0 else "fled"
             ctx.announce(f"RAID BEATEN: {where}", f"The raiders attacking {where} {ending}.")
             if city is not None:
+                city.management.raids_beaten += 1
+                ctx.ss.dirty_settlements.add(city.id)
                 ctx.ss.add_history(city, ctx.tick, "RAID", f"A raid by {band.first_count} raiders was beaten.")
             self._remove(band)
 
@@ -842,14 +845,21 @@ class MilitarySystem:
             if c.life_status == "alive" and c.life_stage == "adulthood" and c.party_id is None
         ]
         ours = self._attack_power(ctx, roster, False)
+        # Armies in front of the same city press on together, and share the blows of its people.
+        beside = [
+            o for o in self.armies.values()
+            if o.id != a.id and o.side == "city" and o.order == "attack" and o.target_kind == "settlement" and o.target_id == t.id
+            and o.soldiers and apart(o.x, o.y, t.x, t.y) <= 1
+        ]
+        together = ours + sum(self._attack_power(ctx, self._soldiers(o, ctx), False) for o in beside)
         theirs = 0.5 * sum(ctx.combat.compute_citizen_combat_profile(c, ctx.crafting, ctx.theme).attack for c in militia)
         if militia:
-            self._wound(ctx, a, roster, theirs * 0.12, max(1, len(militia) // 3), False, rng, f"the people of {t.name}")
-        if ours < theirs * 0.6:
+            self._wound(ctx, a, roster, theirs * 0.12 * ours / max(1.0, together), max(1, len(militia) // 3), False, rng, f"the people of {t.name}")
+        if together < theirs * 0.6:
             a.note = f"{t.name} is too strong to take with this army."
             return "fighting"
         a.note = f"Besieging {t.name}."
-        a.siege = round(min(1.0, a.siege + 0.06 * ours / (ours + theirs)), 4)
+        a.siege = round(min(1.0, a.siege + 0.06 * together / (together + theirs)), 4)
         # Bounded losses among the defenders, and never in a city that is already nearly empty.
         if len(militia) >= 8 and a.siege_deaths < max(1, t.resident_count // 6) and rng.random() < 0.12:
             victim = sorted(militia, key=lambda c: c.id)[rng.randint(0, len(militia) - 1)]

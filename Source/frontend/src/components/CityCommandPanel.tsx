@@ -690,6 +690,7 @@ function RivalsNotice({ builder: b, city, level, onDone }: { builder: CityBuilde
         <p>
           <strong>Play against rival kingdoms?</strong> You will lead {city.polity_name ?? city.name} ({mine.map((c) => c.name).join(", ")}). All other realms
           raise walls and armies and go to war by themselves, also against you. They leave everyone in peace for the first {level === "bold" ? "season" : "two seasons"}.
+          {level === "bold" && "Once a year, weaker neighbours may join forces against you. Treaties hold them back for two or three years. "}
           Cities you lose join the winner.
         </p>
       ) : (
