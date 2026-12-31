@@ -22,12 +22,15 @@ Once installed, Project Prometheus runs 100% locally on your computer:
 
 2. HOW TO INSTALL
 ----------------------------------------------------------------------
-  1. Double-click:  Project_Prometheus_Setup_1.1.0.exe
-  2. If Windows SmartScreen asks for confirmation (normal for unsigned
-     private test builds), click "More info" -> "Run anyway".
-  3. Follow the installer prompts. You can optionally create a Desktop
+  1. Download the setup file (its name starts with
+     "Project_Prometheus_Setup") from the latest release:
+     https://github.com/solak42/Project-Prometheus/releases/latest
+  2. Double-click the downloaded file.
+  3. If Windows SmartScreen asks for confirmation (normal for unsigned
+     programs), click "More info" -> "Run anyway".
+  4. Follow the installer prompts. You can optionally create a Desktop
      shortcut during setup.
-  4. When setup finishes, leave "Launch Project Prometheus" checked to
+  5. When setup finishes, leave "Launch Project Prometheus" checked to
      start immediately, or click Finish and launch later.
 
 

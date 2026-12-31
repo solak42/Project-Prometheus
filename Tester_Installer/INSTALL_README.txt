@@ -1,10 +1,10 @@
 ======================================================================
-  PROJECT PROMETHEUS v1.1.0-dev — SOVEREIGN WORLDS (TESTER GUIDE)
+  PROJECT PROMETHEUS — SOVEREIGN WORLDS (TESTER GUIDE)
   100% Local & Offline Artificial Civilization Simulator
 ======================================================================
 
-Thank you for testing Project Prometheus! This is a standalone Windows
-installer for the v1.1.0-dev development build featuring the Realm
+Thank you for testing Project Prometheus! It comes as a standalone
+Windows installer featuring the Realm
 Awakening — Imperial Edition interface, illustrated character portraits,
 and bundled offline fantasy soundtracks.
 
@@ -21,12 +21,15 @@ Once installed, Project Prometheus runs 100% locally on your computer:
 
 2. HOW TO INSTALL
 ----------------------------------------------------------------------
-  1. Double-click:  Project_Prometheus_Setup_1.1.0-dev.exe
-  2. If Windows SmartScreen asks for confirmation (normal for unsigned
-     private test builds), click "More info" -> "Run anyway".
-  3. Follow the installer prompts. You can optionally create a Desktop
+  1. Download the setup file (its name starts with
+     "Project_Prometheus_Setup") from the latest release:
+     https://github.com/solak42/Project-Prometheus/releases/latest
+  2. Double-click the downloaded file.
+  3. If Windows SmartScreen asks for confirmation (normal for unsigned
+     programs), click "More info" -> "Run anyway".
+  4. Follow the installer prompts. You can optionally create a Desktop
      shortcut during setup.
-  4. When setup finishes, leave "Launch Project Prometheus" checked to
+  5. When setup finishes, leave "Launch Project Prometheus" checked to
      start immediately, or click Finish and launch later.
 
 
