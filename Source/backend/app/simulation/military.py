@@ -101,9 +101,14 @@ class WarContext:
     bury: Callable[[CitizenData, str], None]
     rebuild_territory: Callable[[], None]
     combat_records: List[Any] = field(default_factory=list)
+    diplomacy: Dict[str, Any] = field(default_factory=dict)
+    # The player's cities while rival kingdoms act; news that touches none of them stays in the chronicle.
+    yours: Optional[Set[str]] = None
 
-    def announce(self, title: str, message: str) -> None:
+    def announce(self, title: str, message: str, city_id: Optional[str] = None) -> None:
         self.events.append(("CONFLICT", message))
+        if city_id is not None and self.yours is not None and city_id not in self.yours:
+            return
         self.notifications.append(("FACTION_CONFLICT", title, message, None))
 
 
@@ -125,6 +130,8 @@ class MilitarySystem:
         # Merchants on the road, who cannot be enlisted. Kept current by the engine.
         self.travelling: Set[str] = set()
         self._seq = 1
+        # Pairs of armies that already traded blows this tick.
+        self._clashed: Set[Tuple[str, str]] = set()
 
     def load_state(self, armies: List[ArmyData]) -> None:
         self.armies = {a.id: a for a in sorted(armies, key=lambda a: a.id)}
@@ -146,6 +153,31 @@ class MilitarySystem:
 
     def raiders(self) -> List[ArmyData]:
         return [a for a in self.armies.values() if a.side == "raiders"]
+
+    def enemies(self, ctx: WarContext, a: ArmyData) -> List[ArmyData]:
+        """Armies of other realms in the field that this one may fight: open war, or one is after the other."""
+        home = ctx.ss.settlements.get(a.home_settlement_id)
+        out = []
+        for b in self.armies.values():
+            other = ctx.ss.settlements.get(b.home_settlement_id)
+            if b.side != "city" or b.id == a.id or home is None or other is None or other.id == home.id:
+                continue
+            if home.polity_id is not None and home.polity_id == other.polity_id:
+                continue
+            if self.is_home(b, other) and not self.is_home(a, other):
+                continue  # Behind its own walls; that takes a siege.
+            if self._after(ctx, a, b, other) or self._after(ctx, b, a, home) or (
+                home.polity_id and other.polity_id and ctx.conflicts.between(home.polity_id, other.polity_id) is not None
+            ):
+                out.append(b)
+        return out
+
+    @staticmethod
+    def _after(ctx: WarContext, a: ArmyData, b: ArmyData, home_of_b: SettlementData) -> bool:
+        if a.target_kind == "army":
+            return a.target_id == b.id
+        goal = ctx.ss.settlements.get(a.target_id or "") if a.target_kind == "settlement" else None
+        return goal is not None and (goal.id == home_of_b.id or (goal.polity_id is not None and goal.polity_id == home_of_b.polity_id))
 
     @staticmethod
     def is_home(a: ArmyData, s: Optional[SettlementData]) -> bool:
@@ -300,7 +332,8 @@ class MilitarySystem:
         elif order == "go":
             if x is None or y is None or not (0 <= x < ctx.ss.width and 0 <= y < ctx.ss.height):
                 raise ValueError("Choose a place on the map.")
-            band = min((r for r in self.raiders() if apart(r.x, r.y, x, y) <= 1), key=lambda r: (apart(r.x, r.y, x, y), r.id), default=None)
+            foes = self.raiders() + ([] if attack_city else self.enemies(ctx, a))
+            band = min((r for r in foes if apart(r.x, r.y, x, y) <= 1), key=lambda r: (apart(r.x, r.y, x, y), r.id), default=None)
             beast = min(
                 (m for m in ctx.monsters.values() if m.status == "alive" and m.dungeon_id is None and apart(m.x, m.y, x, y) <= 1),
                 key=lambda m: (apart(m.x, m.y, x, y), m.id),
@@ -332,7 +365,7 @@ class MilitarySystem:
             a.order = "attack" if kind else "move"
             summary = f"{a.name} marches on {what}." if kind else f"{a.name} marches to ({x},{y})."
             if kind == "settlement" and city is not None:
-                self._declare_war(ctx, s, city)
+                self._declare_war(ctx, s, city, a)
         else:
             raise ValueError("Unknown army order.")
         if order != "go":
@@ -553,6 +586,7 @@ class MilitarySystem:
         walls = self._walls(ctx.ss)
         self._towers(ctx, rng)
         engaged: Set[str] = set()
+        self._clashed.clear()
         for aid in sorted(self.armies):
             a = self.armies.get(aid)
             if a is not None and a.side == "city":
@@ -570,7 +604,7 @@ class MilitarySystem:
             if (c := ctx.citizen_by_id.get(s.citizen_id)) is not None and c.life_status == "alive" and c.party_id == a.id
         ]
         if not a.soldiers:
-            ctx.announce(f"ARMY LOST: {a.name}", f"{a.name} is no more. All of its soldiers have fallen.")
+            ctx.announce(f"ARMY LOST: {a.name}", f"{a.name} is no more. All of its soldiers have fallen.", a.home_settlement_id)
             self._remove(a)
             return
         if home is None or home.status == "abandoned":
@@ -619,11 +653,21 @@ class MilitarySystem:
                 self._fight_raiders(ctx, a, near, roster, rng)
                 return "fighting"
 
+            foe = min(
+                (e for e in self.enemies(ctx, a) if apart(e.x, e.y, *here) <= 1 and (e.order != "return" or e.id == a.target_id)),
+                key=lambda e: e.id, default=None,
+            )
+            if foe is not None:
+                self._clash(ctx, a, foe, roster, rng)
+                return "fighting"
+
         if a.order == "attack":
             goal: Optional[Tile] = None
             if a.target_kind == "army":
                 band = self.armies.get(a.target_id or "")
                 goal = (band.x, band.y) if band else None
+                if band is not None and band.side == "city" and self.is_home(band, ctx.ss.settlements.get(band.home_settlement_id)):
+                    goal, a.note = None, f"{band.name} withdrew behind its walls."
             elif a.target_kind == "monster":
                 m = ctx.monsters.get(a.target_id or "")
                 if m is not None and m.status == "alive":
@@ -649,7 +693,7 @@ class MilitarySystem:
         post = (a.post_x, a.post_y)
         if a.order == "guard":
             threat = min(
-                (r for r in self.raiders() if apart(r.x, r.y, *post) <= GUARD_RANGE),
+                (r for r in self.raiders() + [e for e in self.enemies(ctx, a) if e.order != "return"] if apart(r.x, r.y, *post) <= GUARD_RANGE),
                 key=lambda r: (apart(r.x, r.y, *here), r.id),
                 default=None,
             )
@@ -759,23 +803,38 @@ class MilitarySystem:
             ctx.bury(dead, dead.cause_of_death or f"battle against {m.name}")
         if res.victory:
             a.kills += 1
-            ctx.announce(f"MONSTER SLAIN: {m.name}", f"{a.name} slew {m.name} at ({m.x},{m.y}).")
+            ctx.announce(f"MONSTER SLAIN: {m.name}", f"{a.name} slew {m.name} at ({m.x},{m.y}).", a.home_settlement_id)
             self._stand_down(a, f"Victory! {m.name} is slain.")
         return "fighting"
+
+    def _clash(self, ctx: WarContext, a: ArmyData, d: ArmyData, roster: List[Tuple[SoldierData, CitizenData]], rng: FastRNG) -> None:
+        """Two armies trade blows, once a day however many of them ask for it."""
+        pair = (min(a.id, d.id), max(a.id, d.id))
+        if pair in self._clashed:
+            return
+        self._clashed.add(pair)
+        other = self._soldiers(d, ctx)
+        ours_cover, their_cover = self._has_cover(ctx, a), self._has_cover(ctx, d)
+        ours, theirs = self._attack_power(ctx, roster, ours_cover), self._attack_power(ctx, other, their_cover)
+        self._wound(ctx, a, roster, theirs * HIT_SCALE, len(other), ours_cover, rng, d.name)
+        self._wound(ctx, d, other, ours * HIT_SCALE, len(roster), their_cover, rng, a.name)
+        a.kills += sum(1 for _, c in other if c.life_status != "alive")
+        d.kills += sum(1 for _, c in roster if c.life_status != "alive")
+        d.status = "fighting"
+        self._changed(d, ctx)
+        a.note, d.note = f"Fighting {d.name}.", f"Fighting {a.name}."
+        for winner, side, loser in ((a, roster, d), (d, other, a)):
+            if not loser.soldiers and winner.soldiers:
+                winner.note = f"Victory! {loser.name} is beaten."
+                for _, c in side:
+                    if c.life_status == "alive":
+                        ctx.combat.progression.award_experience(c, 25.0, ctx.tick, f"beat {loser.name}", ctx.notifications)
+                        c.combat_victories += 1
 
     def _besiege(self, ctx: WarContext, a: ArmyData, home: SettlementData, t: SettlementData, roster: List[Tuple[SoldierData, CitizenData]], rng: FastRNG) -> str:
         defenders = [d for d in self.of_city(t.id) if self.is_home(d, t) and d.soldiers]
         if defenders:
-            d = defenders[0]
-            other = self._soldiers(d, ctx)
-            cover = self._has_cover(ctx, d)
-            ours, theirs = self._attack_power(ctx, roster, False), self._attack_power(ctx, other, cover)
-            self._wound(ctx, a, roster, theirs * HIT_SCALE, len(other), False, rng, d.name)
-            self._wound(ctx, d, other, ours * HIT_SCALE, len(roster), cover, rng, a.name)
-            a.kills += sum(1 for _, c in other if c.life_status != "alive")
-            d.status = "fighting"
-            self._changed(d, ctx)
-            a.note = f"Fighting {d.name}."
+            self._clash(ctx, a, defenders[0], roster, rng)
             return "fighting"
 
         militia = [
@@ -801,7 +860,7 @@ class MilitarySystem:
             self._capture(ctx, a, home, t)
         return "fighting"
 
-    def _declare_war(self, ctx: WarContext, s: SettlementData, t: SettlementData) -> None:
+    def _declare_war(self, ctx: WarContext, s: SettlementData, t: SettlementData, army: ArmyData) -> None:
         for a in self.of_city(s.id):
             a.siege_deaths = 0
         ctx.ss.add_history(t, ctx.tick, "SIEGE", f"{s.name} sent an army against {t.name}.")
@@ -809,7 +868,10 @@ class MilitarySystem:
         pa, pb = gov.polities.get(s.polity_id or ""), gov.polities.get(t.polity_id or "")
         if pa is not None and pb is not None:
             ctx.conflicts.declare(ctx.world_id, ctx.tick, pa, pb, f"{s.name} marched on {t.name}.")
-        ctx.announce(f"WAR: {s.name} and {t.name}", f"{s.name} sent an army to conquer {t.name}.")
+        if army.ai:
+            ctx.announce(f"ENEMY ARMY: {army.name}", f"{army.name} set out for {t.name} with {people(len(army.soldiers), 'soldier', 'soldiers')}.", t.id)
+        else:
+            ctx.announce(f"WAR: {s.name} and {t.name}", f"{s.name} sent an army to conquer {t.name}.")
 
     def _capture(self, ctx: WarContext, a: ArmyData, home: SettlementData, t: SettlementData) -> None:
         gov, ss = ctx.governance, ctx.ss

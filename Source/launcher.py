@@ -38,8 +38,8 @@ import webbrowser
 from pathlib import Path
 from typing import List, Optional, Tuple
 
-APP_VERSION = "1.1.0-dev.8"
-RELEASE_LABEL = "v1.1.0-dev.8 — Realm Awakening: Imperial Edition"
+APP_VERSION = "1.1.0-dev.9"
+RELEASE_LABEL = "v1.1.0-dev.9 — Realm Awakening: Imperial Edition"
 
 ROOT_DIR = Path(__file__).resolve().parent
 BACKEND_DIR = ROOT_DIR / "backend"

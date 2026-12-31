@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../api/client";
 import type { BuildTool } from "../map3d/WorldScene";
 import type {
-  ArmyView, BuildingData, CityBuildOptions, ExecuteInterventionRequest, ObserverInterventionData, SettlementData, SettlementTierType, TileData, WorldMetadata,
+  ArmyView, BuildingData, CityBuildOptions, ExecuteInterventionRequest, FactionConflictData, ObserverInterventionData, RivalryState, SettlementData, SettlementTierType, TileData, WorldMetadata,
 } from "../types/simulation";
 import { CITY_PAGES, buildSlotForKey, slotLabel, wallLine, whyNot, type CityPage } from "./catalog";
 
@@ -29,6 +29,8 @@ interface Params {
   settlements: SettlementData[];
   buildings: BuildingData[];
   armies: ArmyView[];
+  rivalry: RivalryState | null;
+  conflicts: FactionConflictData[];
   selectedSettlementId: string | null;
   /** True while a dialog is open, so hotkeys stay out of its way. */
   suspended: boolean;
@@ -40,7 +42,7 @@ interface Params {
 }
 
 export function useCityBuilder(p: Params) {
-  const { world, tiles, settlements, buildings, armies, selectedSettlementId, suspended } = p;
+  const { world, tiles, settlements, buildings, armies, rivalry, conflicts, selectedSettlementId, suspended } = p;
   const latest = useRef(p);
   latest.current = p;
 
@@ -78,6 +80,19 @@ export function useCityBuilder(p: Params) {
 
   const cityArmies = useMemo(() => armies.filter((a) => a.side === "city" && a.home_settlement_id === cityId), [armies, cityId]);
   const raiders = useMemo(() => armies.filter((a) => a.side === "raiders" && a.home_settlement_id === cityId), [armies, cityId]);
+  // ── Rival kingdoms: once they act, the player leads one realm and the others lead themselves ──
+  const realmId = rivalry && rivalry.level !== "off" ? rivalry.polity_id : null;
+  const isRival = city !== null && realmId !== null && city.polity_id !== realmId;
+  const invaders = useMemo(
+    () => armies.filter((a) => a.foe && a.order !== "return" && city && (a.target_id === cityId || near(a, city.x, city.y, 8)) && a.home_settlement_id !== cityId),
+    [armies, city, cityId]
+  );
+  /** The war between the player's realm and this one, if there is one. */
+  const warWith = useCallback(
+    (polityId: string | null | undefined) =>
+      conflicts.find((c) => c.status === "active" && realmId && polityId && [c.polity_a_id, c.polity_b_id].includes(realmId) && [c.polity_a_id, c.polity_b_id].includes(polityId)) ?? null,
+    [conflicts, realmId]
+  );
   const selectedArmy = cityArmies.find((a) => a.id === selectedArmyId) ?? null;
   const setPage = useCallback(
     (next: CityPage) => {
@@ -95,10 +110,10 @@ export function useCityBuilder(p: Params) {
 
   // ── What can be built, refreshed as the city changes but never more than a few times a second ──
   const wanted = useRef("");
-  wanted.current = active && unlocked && cityId ? `${cityId}|${free}` : "";
+  wanted.current = active && unlocked && cityId && !isRival ? `${cityId}|${free}` : "";
   const lastFetch = useRef(0);
   useEffect(() => {
-    if (!active || !unlocked || !cityId) {
+    if (!active || !unlocked || !cityId || isRival) {
       setOptions(null);
       return;
     }
@@ -111,7 +126,7 @@ export function useCityBuilder(p: Params) {
         .catch(() => {});
     }, Math.max(0, 400 - (Date.now() - lastFetch.current)));
     return () => window.clearTimeout(timer);
-  }, [active, unlocked, cityId, free, settlements, buildings, nonce]);
+  }, [active, unlocked, cityId, isRival, free, settlements, buildings, nonce]);
   const current = options?.settlement_id === cityId ? options : null;
 
   // ── Mode ──
@@ -122,10 +137,12 @@ export function useCityBuilder(p: Params) {
     setSelectedBuildingId(null);
   }, [setTool]);
   const open = useCallback((settlementId?: string) => {
-    const { settlements: all, selectedSettlementId: sel, onSelectSettlement, onFocusMap } = latest.current;
+    const { settlements: all, selectedSettlementId: sel, onSelectSettlement, onFocusMap, rivalry: rv } = latest.current;
     const alive = all.filter((s) => s.status !== "abandoned");
     const target =
-      alive.find((s) => s.id === (settlementId ?? sel)) ?? [...alive].sort((a, b) => b.resident_count - a.resident_count)[0];
+      alive.find((s) => s.id === (settlementId ?? sel)) ??
+      // Without a choice: your own capital, else the biggest city.
+      [...alive].sort((a, b) => Number(rv?.city_ids.includes(b.id) ?? 0) - Number(rv?.city_ids.includes(a.id) ?? 0) || b.resident_count - a.resident_count)[0];
     setActive(true);
     if (target) {
       onSelectSettlement(target.id);
@@ -216,7 +233,7 @@ export function useCityBuilder(p: Params) {
   /** Send an army somewhere. Marching on another city always asks first. */
   const sendArmy = useCallback(
     (army: ArmyView, x: number, y: number) => {
-      const foe = latest.current.armies.some((a) => a.side === "raiders" && near(a, x, y));
+      const foe = latest.current.armies.some((a) => (a.side === "raiders" || a.foe) && near(a, x, y));
       const target = cities.find((c) => c.id !== army.home_settlement_id && near(c, x, y));
       if (target && !foe && !(target.polity_id && target.polity_id === city?.polity_id)) setSiege({ army, city: target });
       else void command(army, "go", x, y);
@@ -342,11 +359,11 @@ export function useCityBuilder(p: Params) {
         else if (tool) setTool(null);
         else if (selectedBuildingId) setSelectedBuildingId(null);
         else close();
-      } else if (cityId && unlocked && CITY_PAGES[Number(e.key) - 1]) {
+      } else if (cityId && unlocked && !isRival && CITY_PAGES[Number(e.key) - 1]) {
         setPage(CITY_PAGES[Number(e.key) - 1].id);
       } else {
         const slot = buildSlotForKey(page, e.key);
-        if (!slot || !cityId || !unlocked) return;
+        if (!slot || !cityId || !unlocked || isRival) return;
         if (!e.repeat) pickTool(slot.type);
       }
       e.preventDefault();
@@ -354,7 +371,7 @@ export function useCityBuilder(p: Params) {
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, [active, suspended, tool, setTool, siege, wallStart, page, setPage, selectedBuildingId, cityId, unlocked, close, pickTool]);
+  }, [active, suspended, tool, setTool, siege, wallStart, page, setPage, selectedBuildingId, cityId, isRival, unlocked, close, pickTool]);
 
   return {
     active, open, close, unlocked, unlock,
@@ -365,6 +382,7 @@ export function useCityBuilder(p: Params) {
     buildTool, clickTile, rightClick, hoverTile, order,
     page, setPage, wallTool, wallStart, wallPlan,
     armies: cityArmies, raiders, selectedArmy, setSelectedArmyId, command, sendArmy, siege, setSiege,
+    rivalry, isRival, invaders, warWith,
   };
 }
 

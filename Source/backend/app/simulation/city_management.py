@@ -230,6 +230,7 @@ def place_building(
     theme: str,
     free: bool,
     tick: int,
+    by_player: bool = True,
 ) -> BuildingData:
     """Lay a foundation for residents to build, paid from city reserves (or free, still unbuilt)."""
     bdef = ss.building_registry.definitions.get(building_type or "")
@@ -257,9 +258,9 @@ def place_building(
             raise ValueError(f"{old.name} cannot be replaced while it is under attack.")
         demolish_building(ss, s, old, tick)
     b = ss._create_building_site(s, bdef.id, spot.x, spot.y)
-    b.player_ordered = True
+    b.player_ordered = by_player
     b.materials_paid = cost
-    if not wall:
+    if not wall and by_player:
         ss.add_history(s, tick, "CONSTRUCTION", f"The Observer ordered a {bdef.name} at ({spot.x}, {spot.y}).")
     return b
 

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { ArrowUp, Check, Flag, Hammer, Home, MapPin, Minus, Pencil, Play, Plus, Shield, Swords, Trash2, UserPlus, Users, Wrench, X } from "lucide-react";
 import { BUILD_KEYS, CITY_JOBS, CITY_PAGES, GOODS_LABELS, formatGoods, slotLabel, slotsFor, whyNot } from "../city/catalog";
 import type { CityBuilder } from "../city/useCityBuilder";
-import type { ArmyView, CityBuildOptions, CityJob, SettlementData, SettlementTierType } from "../types/simulation";
+import type { ArmyView, CityBuildOptions, CityJob, RivalLevel, SettlementData, SettlementTierType } from "../types/simulation";
 import { SETTLEMENT_TIER_LABELS } from "../utils/mapColors";
 
 interface CityCommandPanelProps {
@@ -36,7 +36,7 @@ export function CityCommandPanel({ builder: b, running, tick, onToggleRun, onSel
   return (
     <section className="city-deck" aria-label="City builder">
       <div className="city-bar">
-        {city && b.unlocked ? (
+        {city && b.unlocked && !b.isRival ? (
           <div className="city-tabs" role="tablist" aria-label="City pages">
             {CITY_PAGES.map(({ id, label }, i) => (
               <button
@@ -53,7 +53,7 @@ export function CityCommandPanel({ builder: b, running, tick, onToggleRun, onSel
               >
                 {id === "town" ? <Hammer size={13} /> : id === "defence" ? <Shield size={13} /> : <Swords size={13} />}
                 {label}
-                {id === "army" && b.raiders.length > 0 && <span className="city-alert" title="Raiders are coming">!</span>}
+                {id === "army" && b.raiders.length + b.invaders.length > 0 && <span className="city-alert" title="Enemies are coming">!</span>}
               </button>
             ))}
           </div>
@@ -62,7 +62,7 @@ export function CityCommandPanel({ builder: b, running, tick, onToggleRun, onSel
             <Hammer size={14} /> Build
           </strong>
         )}
-        {city && b.unlocked ? <Resources city={city} /> : <span className="city-bar-fill" />}
+        {city && b.unlocked && !b.isRival ? <Resources city={city} /> : <span className="city-bar-fill" />}
         {b.unlocked && (
           <label className="city-check" title="Build instantly without materials, and bring settlers for free">
             <input type="checkbox" checked={b.free} onChange={(e) => b.setFree(e.target.checked)} />
@@ -89,6 +89,8 @@ export function CityCommandPanel({ builder: b, running, tick, onToggleRun, onSel
           {city && <CityColumn key={city.id} builder={b} city={city} onSelectSettlement={onSelectSettlement} onFocusMap={onFocusMap} />}
           {b.tool?.kind === "found" ? (
             <FoundColumn builder={b} />
+          ) : city && b.isRival ? (
+            <RivalColumn key={city.id} builder={b} city={city} onSelectSettlement={onSelectSettlement} onFocusMap={onFocusMap} />
           ) : city && b.page === "army" ? (
             <ArmyColumns builder={b} city={city} tick={tick} onFocusMap={onFocusMap} />
           ) : b.selectedBuilding ? (
@@ -103,7 +105,7 @@ export function CityCommandPanel({ builder: b, running, tick, onToggleRun, onSel
               </button>
             </div>
           )}
-          {city && (b.page !== "army" || b.tool?.kind === "found") && <VillagerColumn key={`${city.id}-v`} builder={b} city={city} />}
+          {city && !b.isRival && (b.page !== "army" || b.tool?.kind === "found") && <VillagerColumn key={`${city.id}-v`} builder={b} city={city} />}
         </div>
       )}
     </section>
@@ -184,9 +186,11 @@ function CityColumn({
               </option>
             ))}
           </select>
-          <button type="button" className="city-icon-btn" onClick={() => setDraft(city.name)} title="Rename city" aria-label="Rename city">
-            <Pencil size={12} />
-          </button>
+          {!b.isRival && (
+            <button type="button" className="city-icon-btn" onClick={() => setDraft(city.name)} title="Rename city" aria-label="Rename city">
+              <Pencil size={12} />
+            </button>
+          )}
         </div>
       ) : (
         <form
@@ -214,14 +218,16 @@ function CityColumn({
       <span className="muted city-small">
         {SETTLEMENT_TIER_LABELS[city.tier]} · {city.buildings_complete} buildings
       </span>
-      <label className="city-check" title="When off, only you decide what gets built here">
-        <input
-          type="checkbox"
-          checked={city.management.auto_build}
-          onChange={(e) => void b.order({ intervention_type: "set_auto_build", target_settlement_id: city.id, auto_build: e.target.checked })}
-        />
-        Residents also build
-      </label>
+      {!b.isRival && (
+        <label className="city-check" title="When off, only you decide what gets built here">
+          <input
+            type="checkbox"
+            checked={city.management.auto_build}
+            onChange={(e) => void b.order({ intervention_type: "set_auto_build", target_settlement_id: city.id, auto_build: e.target.checked })}
+          />
+          Residents also build
+        </label>
+      )}
       <button
         type="button"
         className={`btn btn-xs ${b.tool?.kind === "found" ? "btn-gold" : "btn-subtle"}`}
@@ -515,12 +521,12 @@ function VillagerColumn({ builder: b, city }: { builder: CityBuilder; city: Sett
 
 /** What an army is doing, in a few words. */
 function armyStatus(a: ArmyView, tick: number): string {
-  if (a.status === "mustering") return `Training, ${Math.max(1, a.ready_tick - tick)} days left`;
+  if (a.status === "mustering") return `Training, ${Math.max(1, a.ready_tick - tick)} ${a.ready_tick - tick > 1 ? "days" : "day"} left`;
   if (a.order === "attack") {
     if (a.siege > 0) return `Besieging ${a.target_name}, ${Math.round(a.siege * 100)}%`;
     return a.status === "fighting" ? `Fighting ${a.target_name}` : `Marching on ${a.target_name}`;
   }
-  if (a.status === "fighting") return "Fighting raiders";
+  if (a.status === "fighting") return a.note.startsWith("Fighting") ? a.note.replace(/\.$/, "") : "Fighting raiders";
   if (a.order === "return") return "Heading home";
   return a.status === "marching" ? "Marching" : "On guard";
 }
@@ -543,6 +549,7 @@ function ArmyColumns({
   onFocusMap: (x: number, y: number) => void;
 }) {
   const [disbanding, setDisbanding] = useState<string | null>(null);
+  const [rivals, setRivals] = useState<RivalLevel | null>(null);
   const a = b.selectedArmy;
   const sending = b.tool?.kind === "send";
   const home = a && Math.max(Math.abs(a.x - city.x), Math.abs(a.y - city.y)) <= 2;
@@ -568,9 +575,23 @@ function ArmyColumns({
       </div>
     );
   }
+  if (rivals) return <RivalsNotice builder={b} city={city} level={rivals} onDone={() => setRivals(null)} />;
   return (
     <>
       <div className="city-col city-col-armies">
+        {b.invaders.map((r) => (
+          <button key={r.id} type="button" className="city-army is-raiders" onClick={() => onFocusMap(r.x, r.y)} title={`Strength ${r.power}. Show on the map`}>
+            <Swords size={13} />
+            <strong>
+              {r.name}, {r.count}
+            </strong>
+            <span>
+              {r.siege > 0 && r.target_id === city.id ? `besieging the city, ${Math.round(r.siege * 100)}%`
+              : r.status === "fighting" ? "in battle"
+              : `${Math.max(Math.abs(r.x - city.x), Math.abs(r.y - city.y))} tiles away`}
+            </span>
+          </button>
+        ))}
         {b.raiders.map((r) => (
           <button key={r.id} type="button" className="city-army is-raiders" onClick={() => onFocusMap(r.x, r.y)} title="Show on the map">
             <Swords size={13} />
@@ -652,12 +673,98 @@ function ArmyColumns({
           </div>
         )}
       </div>
-      <TrainColumn builder={b} city={city} />
+      <TrainColumn builder={b} city={city} onRivals={setRivals} />
     </>
   );
 }
 
-function TrainColumn({ builder: b, city }: { builder: CityBuilder; city: SettlementData }) {
+const RIVAL_LEVELS: Array<[RivalLevel, string]> = [["off", "Off"], ["cautious", "Cautious"], ["bold", "Bold"]];
+
+/** What changes when other realms start to act, before the player agrees to it. */
+function RivalsNotice({ builder: b, city, level, onDone }: { builder: CityBuilder; city: SettlementData; level: RivalLevel; onDone: () => void }) {
+  const mine = b.cities.filter((c) => c.id === city.id || (city.polity_id && c.polity_id === city.polity_id));
+  const on = level !== "off";
+  return (
+    <div className="city-notice">
+      {on ? (
+        <p>
+          <strong>Play against rival kingdoms?</strong> You will lead {city.polity_name ?? city.name} ({mine.map((c) => c.name).join(", ")}). All other realms
+          raise walls and armies and go to war by themselves, also against you. They leave everyone in peace for the first {level === "bold" ? "season" : "two seasons"}.
+          Cities you lose join the winner.
+        </p>
+      ) : (
+        <p>
+          <strong>Turn rival kingdoms off?</strong> Their armies go home and disband. Cities stay with whoever holds them now, and you can manage every city again.
+        </p>
+      )}
+      <div className="city-row">
+        <button
+          type="button"
+          className={`btn btn-xs ${on ? "btn-danger" : "btn-gold"}`}
+          onClick={() => {
+            onDone();
+            void b.order({ intervention_type: "set_rivals", target_settlement_id: city.id, rivals: level });
+          }}
+        >
+          {on ? <Swords size={12} /> : <Check size={12} />} {on ? "Start" : "Turn off"}
+        </button>
+        <button type="button" className="btn btn-xs btn-subtle" onClick={onDone}>
+          Cancel
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/** A city of another realm: what is known about it, and what can be done about it. */
+function RivalColumn({
+  builder: b,
+  city,
+  onSelectSettlement,
+  onFocusMap,
+}: {
+  builder: CityBuilder;
+  city: SettlementData;
+  onSelectSettlement: (id: string) => void;
+  onFocusMap: (x: number, y: number) => void;
+}) {
+  const war = b.warWith(city.polity_id);
+  const home = b.cities.find((c) => b.rivalry?.city_ids.includes(c.id) && c.is_capital) ?? b.cities.find((c) => b.rivalry?.city_ids.includes(c.id));
+  const walls = b.cityBuildings.filter((x) => ["palisade", "stone_wall", "gate"].includes(x.building_type) && x.status !== "under_construction").length;
+  const towers = b.cityBuildings.filter((x) => x.building_type === "watchtower" && x.status === "complete").length;
+  const soldiers = b.armies.reduce((n, a) => n + a.count, 0);
+  const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+  return (
+    <div className="city-notice">
+      <p>
+        <strong>{city.name}</strong> belongs to {city.polity_name ?? "no realm"}
+        {war ? <span className="text-amber">, which is at war with you</span> : ""}. It has {count(city.resident_count, "resident", "residents")}, {count(soldiers, "soldier", "soldiers")},{" "}
+        {count(walls, "wall section", "wall sections")} and {count(towers, "watchtower", "watchtowers")}. To attack it, send an army from one of your own cities.
+      </p>
+      <div className="city-row">
+        {war && (
+          <button type="button" className="btn btn-xs btn-gold" onClick={() => void b.order({ intervention_type: "offer_peace", target_settlement_id: city.id })}>
+            <Flag size={12} /> Offer peace
+          </button>
+        )}
+        {home && (
+          <button
+            type="button"
+            className="btn btn-xs btn-subtle"
+            onClick={() => {
+              onSelectSettlement(home.id);
+              onFocusMap(home.x, home.y);
+            }}
+          >
+            <Home size={12} /> Back to {home.name}
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function TrainColumn({ builder: b, city, onRivals }: { builder: CityBuilder; city: SettlementData; onRivals: (level: RivalLevel) => void }) {
   const units = b.options?.units ?? [];
   const recruits = b.options?.recruits ?? 0;
   const block = units.length > 0 && units.every((u) => u.blocked_reason) ? units[0].blocked_reason : null;
@@ -694,7 +801,24 @@ function TrainColumn({ builder: b, city }: { builder: CityBuilder; city: Settlem
           );
         })
       )}
-      <label className="city-check city-raids" title="Raids start about a season after you turn this on, and each one is bigger than the last">
+      <label className="city-check city-rivals" title="Other realms build defences, raise armies and go to war by themselves">
+        Rival kingdoms
+        <select
+          className="select-input"
+          value={b.rivalry?.level ?? "off"}
+          onChange={(e) => {
+            e.currentTarget.blur();
+            onRivals(e.target.value as RivalLevel);
+          }}
+        >
+          {RIVAL_LEVELS.map(([id, label]) => (
+            <option key={id} value={id}>
+              {label}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="city-check" title="Raids start about a season after you turn this on, and each one is bigger than the last">
         <input
           type="checkbox"
           checked={city.management.raids}

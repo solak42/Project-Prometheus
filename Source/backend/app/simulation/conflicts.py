@@ -9,7 +9,7 @@ settlement transfers, and peace treaties — recorded permanently in World Histo
 
 from __future__ import annotations
 
-from typing import Any, Callable, Dict, List, Optional, Set, Tuple
+from typing import Any, Callable, Dict, FrozenSet, List, Optional, Set, Tuple
 
 from app.models.schemas import (
     CitizenData,
@@ -62,6 +62,28 @@ class CivilizationConflictSystem:
         self.conflicts[cf.id] = cf
         self.dirty_conflicts.add(cf.id)
         return cf
+
+    def wars_of(self, polity_id: str) -> List[FactionConflictData]:
+        return [c for c in self.conflicts.values() if c.status == "active" and polity_id in (c.polity_a_id, c.polity_b_id)]
+
+    def between(self, a: str, b: str) -> Optional[FactionConflictData]:
+        return next((c for c in self.wars_of(a) if b in (c.polity_a_id, c.polity_b_id)), None)
+
+    def last_peace(self, polity_id: str, other: Optional[str] = None) -> int:
+        """When this polity last ended a war (with that other one), or long ago."""
+        return max(
+            (
+                c.ended_tick or 0 for c in self.conflicts.values()
+                if c.status != "active" and polity_id in (c.polity_a_id, c.polity_b_id) and (other is None or other in (c.polity_a_id, c.polity_b_id))
+            ),
+            default=-(10**9),
+        )
+
+    def end(self, cf: FactionConflictData, tick: int, summary: str) -> None:
+        cf.status = "truce"
+        cf.ended_tick = tick
+        cf.outcome_summary = summary
+        self.dirty_conflicts.add(cf.id)
 
     def conclude(self, tick: int, winner_id: str, loser_id: str, change: str, summary: str) -> None:
         """End the war between two polities after a city was taken by force."""
@@ -161,7 +183,12 @@ class CivilizationConflictSystem:
         rebuild_territory_cb: Callable[[], None],
         notifications: List[Tuple[NotificationCategoryType, str, str, Optional[str]]],
         global_events: List[Tuple[str, str]],
+        battles: Optional[Set[FrozenSet[str]]] = None,
     ) -> None:
+        """
+        `battles` is given when kingdoms fight with real armies: the pairs whose armies are in the field right now.
+        Wars then cost lives and change borders only on the battlefield, and are not started here.
+        """
         if tick <= 0 or (tick % CONFLICT_CADENCE_TICKS != 0):
             return
 
@@ -202,7 +229,7 @@ class CivilizationConflictSystem:
                     for c in residents_by_settlement.get(sid, ()):
                         if c.life_status == "alive" and c.life_stage == "adulthood" and not c.party_id:
                             adults.append(c)
-                if len(adults) >= 8 and rng.random() < min(0.42, 0.16 * cf.intensity * disadvantage):
+                if battles is None and len(adults) >= 8 and rng.random() < min(0.42, 0.16 * cf.intensity * disadvantage):
                     adults.sort(key=lambda x: x.id)
                     victim = adults[rng.randint(0, len(adults) - 1)]
                     on_citizen_casualty(victim, f"conflict:{cf.id}")
@@ -218,7 +245,7 @@ class CivilizationConflictSystem:
                     for sid in sorted(pol.member_settlement_ids)
                     if sid in settlements and settlements[sid].status != "abandoned"
                 ]
-                if len(active_mems) >= 2 and rng.random() < 0.25 * cf.intensity:
+                if battles is None and len(active_mems) >= 2 and rng.random() < 0.25 * cf.intensity:
                     src = active_mems[-1]
                     dst = active_mems[0]
                     movers = [
@@ -251,7 +278,7 @@ class CivilizationConflictSystem:
                         cf.displaced_count += 1
 
             # Territorial transfer of a non-capital frontier settlement if one side dominates
-            if duration >= 120 and not cf.settlements_changed:
+            if battles is None and duration >= 120 and not cf.settlements_changed:
                 winner, loser = (pa, pb) if str_a >= str_b * 1.45 else ((pb, pa) if str_b >= str_a * 1.45 else (None, None))
                 if winner is not None and loser is not None:
                     non_cap = [
@@ -289,6 +316,8 @@ class CivilizationConflictSystem:
             elif duration >= 180:
                 peace_prob = 0.35
 
+            if battles is not None and frozenset((cf.polity_a_id, cf.polity_b_id)) in battles:
+                peace_prob = 0.0
             if peace_prob > 0.0 and rng.random() < peace_prob:
                 cf.status = "peace_treaty" if cf.settlements_changed or duration >= 240 else "truce"
                 cf.ended_tick = tick
@@ -315,7 +344,7 @@ class CivilizationConflictSystem:
 
         # 2. Check for new emergent conflicts from deteriorating diplomatic relations
         active_count = sum(1 for c in self.conflicts.values() if c.status == "active")
-        if active_count < MAX_CONCURRENT_CONFLICTS:
+        if battles is None and active_count < MAX_CONCURRENT_CONFLICTS:
             busy_pols = self.active_polity_ids()
             for rel_id in sorted(diplomacy_by_id.keys()):
                 if active_count >= MAX_CONCURRENT_CONFLICTS:

@@ -15,7 +15,7 @@ from app.core.config import (
     LEGACY_MIGRATED_WORLD_THEME,
 )
 
-SCHEMA_VERSION = 13
+SCHEMA_VERSION = 14
 
 
 def utc_now_iso() -> str:
@@ -196,6 +196,12 @@ class Database:
                         conn.execute(
                             "INSERT INTO schema_migrations (version, applied_at) VALUES (?, ?);",
                             (13, utc_now_iso()),
+                        )
+                    if 14 not in applied:
+                        self._apply_v14(conn)
+                        conn.execute(
+                            "INSERT INTO schema_migrations (version, applied_at) VALUES (?, ?);",
+                            (14, utc_now_iso()),
                         )
             finally:
                 conn.close()
@@ -1790,6 +1796,12 @@ class Database:
             conn.execute(f"DROP TABLE {table}_v12;")
         conn.execute("CREATE INDEX IF NOT EXISTS idx_roads_world ON road_segments(world_id);")
         conn.execute("CREATE INDEX IF NOT EXISTS idx_conflicts_world_tick ON faction_conflicts(world_id, started_tick DESC);")
+
+    @classmethod
+    def _apply_v14(cls, conn: sqlite3.Connection) -> None:
+        """Non-destructive Schema v14 upgrade: rival kingdoms, off in every existing world."""
+        if "rivalry_json" not in cls._table_columns(conn, "worlds"):
+            conn.execute("ALTER TABLE worlds ADD COLUMN rivalry_json TEXT NOT NULL DEFAULT '{}';")
 
     @property
     def lock(self) -> threading.RLock:

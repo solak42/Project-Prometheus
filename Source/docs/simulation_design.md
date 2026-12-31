@@ -216,3 +216,11 @@ Each tile's primary resource (`resource_type`) and yield (`resource_amount`, int
 - **Supplies**: armies leave with up to 8 food and 12 water each, never more than half the city's stock, and forage on the way, further afield when they halt or besiege a city. They turn back when starving or below 30% health.
 - **Raids**: at least 90 ticks after being allowed or after the last raid, then a 40% chance every 30 ticks. Size is `3 + residents / 6 + raids already faced`. Raiders flee below 30% of their number, drop what they stole, and leave after four days of plunder.
 - **Sieges**: progress depends on relative strength. Defending residents fight back at half strength, and losses among them are bounded to a sixth of the city. Nothing happens when the attackers are far too weak.
+
+## Version 1.1 Simulation Design Notes — Rival Kingdoms
+
+- **Order of building**: barracks, one watchtower, a palisade ring four tiles out with gates where roads pass (from 12 residents), then more watchtowers. Cities keep 16 timber for homes and farms and build nothing when food is short.
+- **Soldiers**: 20% (cautious) or 35% (bold) of the able adults. A starving city sends its guard home.
+- **War**: a realm attacks only when its rested armies outweigh the target's guards, militia and towers by 1.3 (cautious) or 0.95 (bold), the target is within 22 tiles and a route exists. Allies and pact partners are never attacked. After peace, the same pair waits 240 ticks and each realm rests 90.
+- **Peace**: a realm refuses while it besieges the player, or during the first 90 ticks of a war it believes it is winning.
+- **Losing**: a captured city joins the winner and its former army disbands. A realm that dissolves without conquest stays with the player under a new name.

@@ -79,4 +79,5 @@ Project Prometheus is developed incrementally in versioned milestones. Each mile
 - **3D World Map** and a rebalanced map workspace.
 - **Player City Building**: found and manage cities, place buildings, assign villagers, and grow through the city ranks.
 - **Walls, Towers & Armies**: draw walls, build gates, watchtowers and barracks, command armies of residents, face optional raids, hunt monsters and capture cities.
-- Not yet included: kingdoms that build walls or raise armies on their own, ships and cavalry.
+- **Rival kingdoms**: realms that fortify, raise armies and go to war by themselves, against each other and the player.
+- Not yet included: ships and cavalry.

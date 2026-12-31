@@ -15,6 +15,7 @@ from app.core.config import (
 )
 from app.models.schemas import (
     ArmyData,
+    RivalryData,
     ActiveSpellBuff,
     AdventurerPartyData,
     BuildingData,
@@ -3382,6 +3383,24 @@ class WorldRepository:
                 conn.close()
 
     # ---- v0.9 Otherworld, Observer Interventions, Chronicles, Hall of Legends & Sanctuary Wards ----
+
+    def load_rivalry(self, world_id: str) -> RivalryData:
+        with self._db.lock:
+            conn = self._db.connect()
+            try:
+                row = conn.execute("SELECT rivalry_json FROM worlds WHERE id = ?;", (world_id,)).fetchone()
+                return RivalryData(**json.loads(row["rivalry_json"] or "{}")) if row else RivalryData()
+            finally:
+                conn.close()
+
+    def save_rivalry(self, world_id: str, state: RivalryData) -> None:
+        with self._db.lock:
+            conn = self._db.connect()
+            try:
+                with conn:
+                    conn.execute("UPDATE worlds SET rivalry_json = ? WHERE id = ?;", (state.model_dump_json(), world_id))
+            finally:
+                conn.close()
 
     def update_otherworld_flags(
         self,

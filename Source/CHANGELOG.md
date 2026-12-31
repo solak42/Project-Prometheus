@@ -6,6 +6,7 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 ## [1.1.0-dev] - 2026-12-19 — Sovereign Worlds *(Development Build — Pending Personal Approval)*
 
 ### Fixed
+- **Opening a person while time passes** could fail with "dictionary changed size during iteration". Requests that read the live world, step, save or load now wait for the current day to end (`routes.py`, `test_api_threads_v11.py`).
 - **War casualties no longer stop the simulation**: a death in a war between realms could raise an error while settling the estate. Every war death now goes through one shared routine.
 - **Wars and roads of different worlds no longer overwrite each other** when several worlds share one save file, and worlds with wars or roads can be cloned.
 - **Founding a settlement without a name or founders** no longer fails, and a new settlement can no longer be placed on top of an existing building.
@@ -23,6 +24,13 @@ This project adheres to [Semantic Versioning](https://semver.org/).
   - **Labyrinth tower**: the discovered labyrinth is a modelled tower (`art/buildings/labyrinth.py`) with a glowing gate, a rune for each of the five floors and a slowly turning crystal. Its gate looks towards the guardian, who stands in front of the tower where the ground allows.
   - **Land**: firs and broadleaved trees, rocks, grass, flowers, crops that show their growth, smoother shorelines, sharper shadows, and models for wildlife, monsters and caravans.
 - **Visible build number**: the top bar, launcher, installer and health check now name the exact development build (such as `1.1.0-dev.8`), so the launcher can tell an older window from a newer one. `test_version.py` keeps all places the same.
+- **Rival kingdoms (`kingdoms.py`, `CityCommandPanel.tsx`)**:
+  - Off by default. On the Army page, choose *Cautious* or *Bold*: you lead the realm of the chosen city and every other realm acts for itself. Rivals build barracks, watchtowers, palisades and gates, enlist their own residents, defend each other's cities, declare war and besiege cities. They pay the same prices as you.
+  - They keep the peace for the first 180 (cautious) or 90 (bold) days. War is declared about ten days before an army sets out, and only one realm at a time goes to war with you.
+  - You manage only the cities of your own realm, and can offer peace. If you lose every city you may choose another to lead.
+  - Hostile armies now also fight each other in the open field.
+  - Barracks, watchtowers and gates can be built from timber alone where stone is missing.
+  - Schema v14 (automatic backup before migration). With rival kingdoms off, realms behave as before.
 - **Walls, Towers & Armies (`military.py`, `CityCommandPanel.tsx`, `src/city/`, `src/map3d/`)**:
   - The Build deck now has three pages: Town (`1`), Defence (`2`) and Army (`3`).
   - **Defence**: draw wooden or stone walls from click to click (`Shift` continues around corners), set gates into walls or across roads, and add watchtowers and barracks. Towers shoot at raiders, besiegers and monsters within four tiles.

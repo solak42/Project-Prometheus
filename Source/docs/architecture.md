@@ -299,3 +299,11 @@ CREATE TABLE IF NOT EXISTS world_events (
 - `SimulationEngine._bury_fallen` is the single path for deaths in war, used by armies and by realm conflicts.
 - Schema v13 adds the `armies` table and keys `road_segments` and `faction_conflicts` by `(world_id, id)`.
 - Frontend: walls are drawn as posts plus arms towards neighbouring walls (`WALL_ARMS`); armies, banners and tower shots are drawn by `WorldScene.setArmies`.
+
+## v1.1 — Rival Kingdoms
+
+- `simulation/kingdoms.py`: `KingdomsSystem` decides for every realm the player does not lead. It acts only through the rules the player uses (`city_management.place_building`, `MilitarySystem.train` and `command`, `ConflictSystem.declare`) and draws only from the `kingdoms_v11:{tick}` stream.
+- Work is spread out: each city thinks every 10 ticks, realms command their armies every 10 and consider war every 30.
+- While rivals are on, the abstract realm wars in `conflicts.py` no longer kill, displace or transfer cities; real armies do that (`battles`).
+- Orders `set_rivals` and `offer_peace` use the audited intervention route. Frames and the full state carry `rivalry`; army views carry `ai` and `foe`.
+- Schema v14 adds `worlds.rivalry_json`. The state enters `simulation_hash` only when rivals are in use.

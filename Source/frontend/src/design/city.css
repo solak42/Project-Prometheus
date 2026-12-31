@@ -500,8 +500,11 @@
 .city-block {
   flex-wrap: wrap;
 }
-.city-raids {
+.city-rivals {
   margin-top: auto;
+}
+.map3d-label.is-rival {
+  color: #d3d6dc;
 }
 .map3d-label.is-army {
   color: #bfe0ff;

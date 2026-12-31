@@ -1260,7 +1260,7 @@ export function WorldCanvas({
       ctx.save();
       ctx.beginPath();
       ctx.arc(px, py, 7.5, 0, Math.PI * 2);
-      ctx.fillStyle = a.side === "raiders" ? "#8C1D18" : "#2F6DB5";
+      ctx.fillStyle = a.side === "raiders" || a.foe ? "#8C1D18" : a.ai ? "#5E6673" : "#2F6DB5";
       ctx.fill();
       ctx.strokeStyle = a.id === selectedArmyId ? "#FFD84D" : "#F8FAFC";
       ctx.lineWidth = a.id === selectedArmyId ? 2.4 : 1.2;

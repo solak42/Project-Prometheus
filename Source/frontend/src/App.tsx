@@ -57,6 +57,7 @@ import type {
   MonsterMarker,
   OtherworldSummary,
   ArmyView,
+  RivalryState,
   PartyMarker,
   TowerShot,
   PerformanceTelemetry,
@@ -275,6 +276,7 @@ export function App() {
   const [monsterMarkers, setMonsterMarkers] = useState<MonsterMarker[]>([]);
   const [partyMarkers, setPartyMarkers] = useState<PartyMarker[]>([]);
   const [armies, setArmies] = useState<ArmyView[]>([]);
+  const [rivalry, setRivalry] = useState<RivalryState | null>(null);
   const [towerShots, setTowerShots] = useState<TowerShot[]>([]);
   const [threatGrid, setThreatGrid] = useState<number[] | null>(null);
   const [labyrinthMarker, setLabyrinthMarker] = useState<LabyrinthMarker | null>(null);
@@ -435,6 +437,7 @@ export function App() {
         setMonsterMarkers([]);
         setPartyMarkers([]);
         setArmies([]);
+        setRivalry(null);
         setTowerShots([]);
         setThreatGrid(null);
         setLabyrinthMarker(null);
@@ -499,6 +502,7 @@ export function App() {
           .map((m) => [m.id, m.x, m.y, m.species_id, m.threat_rank, m.name, m.color])
       );
       setArmies(state.armies ?? []);
+      setRivalry(state.rivalry ?? null);
       setTowerShots([]);
       setPartyMarkers(
         (state.parties ?? [])
@@ -596,6 +600,7 @@ export function App() {
         // Most worlds have no armies: keep the same empty list so nothing redraws for it.
         const { armies: marching = [], tower_shots: shots = [] } = frame;
         setArmies((old) => (old.length === 0 && marching.length === 0 ? old : marching));
+        if (frame.rivalry) setRivalry((old) => (JSON.stringify(old) === JSON.stringify(frame.rivalry) ? old : frame.rivalry!));
         setTowerShots((old) => (old.length === 0 && shots.length === 0 ? old : shots));
         if (frame.threat_grid !== undefined) setThreatGrid(frame.threat_grid ?? null);
         if (frame.labyrinth_marker !== undefined) setLabyrinthMarker(frame.labyrinth_marker ?? null);
@@ -1033,6 +1038,8 @@ export function App() {
     settlements,
     buildings,
     armies,
+    rivalry,
+    conflicts,
     selectedSettlementId,
     suspended: anyModalOpen,
     onSelectSettlement: handleSelectSettlementFromMap,

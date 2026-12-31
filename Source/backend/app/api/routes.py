@@ -87,6 +87,10 @@ from app.storage.repository import WorldRepository
 
 router = APIRouter(prefix="/api", tags=["prometheus"])
 
+# Routes that touch the live world are `async`, so they run on the same thread as the clock: between two days, never
+# during one. Plain `def` routes run on other threads: use them for
+# the database, files, the network and slow jobs such as creating a world.
+
 
 def _engine(request: Request) -> SimulationEngine:
     return request.app.state.engine
@@ -128,22 +132,22 @@ def list_worlds(request: Request) -> List[WorldMetadata]:
 
 
 @router.get("/worlds/active", response_model=Optional[WorldFullState])
-def get_active_world(request: Request) -> Optional[WorldFullState]:
+async def get_active_world(request: Request) -> Optional[WorldFullState]:
     return _engine(request).get_active_state()
 
 
 @router.get("/worlds/active/tiles", response_model=Optional[ActiveTilesSnapshot])
-def get_active_world_tiles(request: Request) -> Optional[ActiveTilesSnapshot]:
+async def get_active_world_tiles(request: Request) -> Optional[ActiveTilesSnapshot]:
     return _engine(request).get_active_tiles_snapshot()
 
 
 @router.get("/worlds/active/tiles-packed", response_model=Optional[PackedTilesResponse])
-def get_active_world_tiles_packed(request: Request) -> Optional[PackedTilesResponse]:
+async def get_active_world_tiles_packed(request: Request) -> Optional[PackedTilesResponse]:
     return _engine(request).get_packed_tiles()
 
 
 @router.get("/worlds/active/map-frame", response_model=Optional[CompactMapFrame])
-def get_active_map_frame(
+async def get_active_map_frame(
     request: Request,
     include_tiles: bool = Query(default=False),
 ) -> Optional[CompactMapFrame]:
@@ -151,7 +155,7 @@ def get_active_map_frame(
 
 
 @router.get("/worlds/active/map-frame-delta")
-def get_active_map_frame_delta(
+async def get_active_map_frame_delta(
     request: Request,
     since_civic_rev: int = Query(default=-1),
     since_economy_rev: int = Query(default=-1),
@@ -169,7 +173,7 @@ def get_active_map_frame_delta(
 
 
 @router.get("/worlds/active/citizens", response_model=List[CitizenData])
-def get_active_citizens(
+async def get_active_citizens(
     request: Request,
     species_id: Optional[str] = Query(default=None),
     life_status: Optional[str] = Query(default=None),
@@ -183,7 +187,7 @@ def get_active_citizens(
 
 
 @router.get("/worlds/active/citizens/paged", response_model=PaginatedCitizensResponse)
-def get_active_citizens_paged(
+async def get_active_citizens_paged(
     request: Request,
     species_id: Optional[str] = Query(default=None),
     life_status: Optional[str] = Query(default=None),
@@ -209,7 +213,7 @@ def get_active_citizens_paged(
 
 
 @router.get("/worlds/active/citizens/{citizen_id}", response_model=CitizenDetailResponse)
-def get_citizen_detail(citizen_id: str, request: Request) -> CitizenDetailResponse:
+async def get_citizen_detail(citizen_id: str, request: Request) -> CitizenDetailResponse:
     detail = _engine(request).get_citizen_detail(citizen_id)
     if detail is None:
         raise HTTPException(
@@ -220,7 +224,7 @@ def get_citizen_detail(citizen_id: str, request: Request) -> CitizenDetailRespon
 
 
 @router.get("/worlds/active/citizens/{citizen_id}/family-tree", response_model=FamilyTreeResponse)
-def get_citizen_family_tree(citizen_id: str, request: Request) -> FamilyTreeResponse:
+async def get_citizen_family_tree(citizen_id: str, request: Request) -> FamilyTreeResponse:
     tree = _engine(request).get_family_tree(citizen_id)
     if tree is None:
         raise HTTPException(
@@ -231,12 +235,12 @@ def get_citizen_family_tree(citizen_id: str, request: Request) -> FamilyTreeResp
 
 
 @router.get("/worlds/active/settlements", response_model=List[SettlementData])
-def get_active_settlements(request: Request) -> List[SettlementData]:
+async def get_active_settlements(request: Request) -> List[SettlementData]:
     return _engine(request).get_settlements()
 
 
 @router.get("/worlds/active/settlements/{settlement_id}", response_model=SettlementDetailResponse)
-def get_settlement_detail(settlement_id: str, request: Request) -> SettlementDetailResponse:
+async def get_settlement_detail(settlement_id: str, request: Request) -> SettlementDetailResponse:
     detail = _engine(request).get_settlement_detail(settlement_id)
     if detail is None:
         raise HTTPException(
@@ -255,37 +259,37 @@ async def get_city_build_options(settlement_id: str, request: Request, free: boo
 
 
 @router.get("/worlds/active/polities", response_model=List[PolityData])
-def get_active_polities(request: Request) -> List[PolityData]:
+async def get_active_polities(request: Request) -> List[PolityData]:
     return _engine(request).get_polities()
 
 
 @router.get("/worlds/active/guilds", response_model=List[GuildData])
-def get_active_guilds(request: Request) -> List[GuildData]:
+async def get_active_guilds(request: Request) -> List[GuildData]:
     return _engine(request).get_guilds()
 
 
 @router.get("/worlds/active/territory", response_model=List[TerritoryCell])
-def get_active_territory(request: Request) -> List[TerritoryCell]:
+async def get_active_territory(request: Request) -> List[TerritoryCell]:
     return _engine(request).get_territory_cells()
 
 
 @router.get("/worlds/active/economy", response_model=EconomySummary)
-def get_active_economy(request: Request) -> EconomySummary:
+async def get_active_economy(request: Request) -> EconomySummary:
     return _engine(request).get_economy_summary()
 
 
 @router.get("/worlds/active/trade-routes", response_model=List[TradeRouteData])
-def get_active_trade_routes(request: Request) -> List[TradeRouteData]:
+async def get_active_trade_routes(request: Request) -> List[TradeRouteData]:
     return _engine(request).get_trade_routes()
 
 
 @router.get("/worlds/active/caravans", response_model=List[CaravanData])
-def get_active_caravans(request: Request) -> List[CaravanData]:
+async def get_active_caravans(request: Request) -> List[CaravanData]:
     return _engine(request).get_caravans()
 
 
 @router.get("/worlds/active/items", response_model=List[ItemInstance])
-def get_active_items(
+async def get_active_items(
     request: Request,
     rarity: Optional[str] = Query(default=None),
     owner_type: Optional[str] = Query(default=None),
@@ -295,7 +299,7 @@ def get_active_items(
 
 
 @router.get("/worlds/active/transactions", response_model=List[MarketTransactionData])
-def get_active_transactions(
+async def get_active_transactions(
     request: Request,
     limit: int = Query(default=120, ge=1, le=250),
 ) -> List[MarketTransactionData]:
@@ -303,17 +307,17 @@ def get_active_transactions(
 
 
 @router.get("/worlds/active/unclaimed-estates", response_model=List[UnclaimedEstateData])
-def get_active_unclaimed_estates(request: Request) -> List[UnclaimedEstateData]:
+async def get_active_unclaimed_estates(request: Request) -> List[UnclaimedEstateData]:
     return _engine(request).get_unclaimed_estates()
 
 
 @router.get("/worlds/active/arcana", response_model=ArcanaSummary)
-def get_active_arcana(request: Request) -> ArcanaSummary:
+async def get_active_arcana(request: Request) -> ArcanaSummary:
     return _engine(request).get_arcana_summary()
 
 
 @router.get("/worlds/active/mages", response_model=List[CitizenData])
-def get_active_mages(
+async def get_active_mages(
     request: Request,
     discipline: Optional[str] = Query(default=None),
     limit: int = Query(default=100, ge=1, le=300),
@@ -322,7 +326,7 @@ def get_active_mages(
 
 
 @router.get("/worlds/active/research", response_model=List[ResearchProjectData])
-def get_active_research(
+async def get_active_research(
     request: Request,
     status_filter: Optional[str] = Query(default=None, alias="status"),
 ) -> List[ResearchProjectData]:
@@ -330,12 +334,12 @@ def get_active_research(
 
 
 @router.get("/worlds/active/magitech", response_model=List[MagitechDeviceData])
-def get_active_magitech(request: Request) -> List[MagitechDeviceData]:
+async def get_active_magitech(request: Request) -> List[MagitechDeviceData]:
     return _engine(request).get_magitech_devices()
 
 
 @router.get("/worlds/active/artifacts", response_model=List[ItemInstance])
-def get_active_artifacts(
+async def get_active_artifacts(
     request: Request,
     limit: int = Query(default=80, ge=1, le=250),
 ) -> List[ItemInstance]:
@@ -343,7 +347,7 @@ def get_active_artifacts(
 
 
 @router.get("/worlds/active/discoveries", response_model=List[HistoricalDiscoveryRecord])
-def get_active_discoveries(
+async def get_active_discoveries(
     request: Request,
     kind: Optional[str] = Query(default=None),
 ) -> List[HistoricalDiscoveryRecord]:
@@ -351,7 +355,7 @@ def get_active_discoveries(
 
 
 @router.get("/worlds/active/notifications", response_model=List[SystemNotification])
-def get_world_notifications(
+async def get_world_notifications(
     request: Request,
     category: Optional[str] = Query(default=None),
     search: Optional[str] = Query(default=None),
@@ -419,17 +423,17 @@ def initialize_ecosystems(
 
 
 @router.get("/worlds/active/legends", response_model=LegendsSummary)
-def get_active_legends(request: Request) -> LegendsSummary:
+async def get_active_legends(request: Request) -> LegendsSummary:
     return _engine(request).get_legends_summary()
 
 
 @router.get("/worlds/active/bestiary")
-def get_active_bestiary(request: Request) -> Dict[str, Any]:
+async def get_active_bestiary(request: Request) -> Dict[str, Any]:
     return _engine(request).get_bestiary()
 
 
 @router.get("/worlds/active/adventurers", response_model=List[CitizenData])
-def get_active_adventurers(
+async def get_active_adventurers(
     request: Request,
     include_retired: bool = Query(default=True),
     include_fallen: bool = Query(default=True),
@@ -438,12 +442,12 @@ def get_active_adventurers(
 
 
 @router.get("/worlds/active/parties", response_model=List[AdventurerPartyData])
-def get_active_parties(request: Request) -> List[AdventurerPartyData]:
+async def get_active_parties(request: Request) -> List[AdventurerPartyData]:
     return _engine(request).get_parties()
 
 
 @router.get("/worlds/active/quests", response_model=List[QuestData])
-def get_active_quests(
+async def get_active_quests(
     request: Request,
     status_filter: Optional[str] = Query(default=None, alias="status"),
 ) -> List[QuestData]:
@@ -451,12 +455,12 @@ def get_active_quests(
 
 
 @router.get("/worlds/active/dungeon")
-def get_active_dungeon(request: Request) -> Dict[str, Any]:
+async def get_active_dungeon(request: Request) -> Dict[str, Any]:
     return _engine(request).get_dungeon_state()
 
 
 @router.get("/worlds/active/combat", response_model=List[CombatRecordData])
-def get_active_combat(
+async def get_active_combat(
     request: Request,
     limit: int = Query(default=80, ge=1, le=150),
 ) -> List[CombatRecordData]:
@@ -464,22 +468,22 @@ def get_active_combat(
 
 
 @router.get("/worlds/active/artifacts/archive", response_model=List[ItemInstance])
-def get_active_artifact_archive(request: Request) -> List[ItemInstance]:
+async def get_active_artifact_archive(request: Request) -> List[ItemInstance]:
     return _engine(request).get_artifact_archive()
 
 
 @router.get("/worlds/active/diplomacy", response_model=List[DiplomaticRelationData])
-def get_active_diplomacy(request: Request) -> List[DiplomaticRelationData]:
+async def get_active_diplomacy(request: Request) -> List[DiplomaticRelationData]:
     return _engine(request).get_diplomacy()
 
 
 @router.get("/worlds/active/disasters", response_model=List[WorldDisasterData])
-def get_active_disasters(request: Request) -> List[WorldDisasterData]:
+async def get_active_disasters(request: Request) -> List[WorldDisasterData]:
     return _engine(request).get_disasters()
 
 
 @router.post("/worlds/{world_id}/load", response_model=WorldFullState)
-def load_world(world_id: str, request: Request) -> WorldFullState:
+async def load_world(world_id: str, request: Request) -> WorldFullState:
     loaded = _engine(request).load_world(world_id)
     if loaded is None:
         raise HTTPException(
@@ -490,7 +494,7 @@ def load_world(world_id: str, request: Request) -> WorldFullState:
 
 
 @router.post("/worlds/{world_id}/save", response_model=SaveWorldResponse)
-def save_world(world_id: str, request: Request) -> SaveWorldResponse:
+async def save_world(world_id: str, request: Request) -> SaveWorldResponse:
     saved = _engine(request).save_world(world_id)
     if saved is None:
         raise HTTPException(
@@ -513,7 +517,7 @@ def delete_world(world_id: str, request: Request) -> DeleteWorldResponse:
 
 
 @router.post("/simulation/control", response_model=ClockState)
-def control_simulation(payload: SimulationControlRequest, request: Request) -> ClockState:
+async def control_simulation(payload: SimulationControlRequest, request: Request) -> ClockState:
     try:
         return _engine(request).control(
             action=payload.action,
@@ -537,7 +541,7 @@ async def start_chronicle(payload: ChronicleRequest, request: Request) -> Chroni
 
 
 @router.post("/simulation/chronicle/cancel", response_model=ChronicleStatus)
-def cancel_chronicle(request: Request) -> ChronicleStatus:
+async def cancel_chronicle(request: Request) -> ChronicleStatus:
     return _engine(request).cancel_chronicle()
 
 
@@ -555,17 +559,17 @@ def get_chronicle_summary(request: Request) -> Optional[ChronicleSummary]:
 
 
 @router.get("/worlds/active/otherworld", response_model=OtherworldSummary)
-def get_active_otherworld_summary(request: Request) -> OtherworldSummary:
+async def get_active_otherworld_summary(request: Request) -> OtherworldSummary:
     return _engine(request)._compute_otherworld_summary()
 
 
 @router.get("/worlds/active/otherworlders", response_model=List[OtherworlderRecordData])
-def get_active_otherworlders(request: Request) -> List[OtherworlderRecordData]:
+async def get_active_otherworlders(request: Request) -> List[OtherworlderRecordData]:
     return _engine(request).get_otherworlder_registry()
 
 
 @router.post("/worlds/{world_id}/enable-otherworld", response_model=WorldMetadata)
-def enable_world_otherworld(
+async def enable_world_otherworld(
     world_id: str, payload: EnableOtherworldRequest, request: Request
 ) -> WorldMetadata:
     try:
@@ -577,7 +581,7 @@ def enable_world_otherworld(
 
 
 @router.post("/worlds/{world_id}/observer-mode", response_model=WorldMetadata)
-def set_world_observer_mode(
+async def set_world_observer_mode(
     world_id: str, payload: SetObserverModeRequest, request: Request
 ) -> WorldMetadata:
     try:
@@ -589,7 +593,7 @@ def set_world_observer_mode(
 
 
 @router.get("/worlds/active/interventions", response_model=List[ObserverInterventionData])
-def get_active_interventions(
+async def get_active_interventions(
     request: Request,
     limit: int = Query(default=100, ge=1, le=250),
 ) -> List[ObserverInterventionData]:
@@ -612,7 +616,7 @@ async def execute_world_intervention(  # async: runs between ticks, never during
 
 
 @router.get("/worlds/active/hall-of-legends", response_model=List[HallOfLegendsEntryData])
-def get_active_hall_of_legends(
+async def get_active_hall_of_legends(
     request: Request,
     category: Optional[str] = Query(default=None),
     organic_only: bool = Query(default=False),
@@ -627,7 +631,7 @@ def get_active_hall_of_legends(
     "/worlds/active/bloodlines/{family_id}/lineage-summary",
     response_model=BloodlineLineageSummary,
 )
-def get_bloodline_lineage_summary(family_id: str, request: Request) -> BloodlineLineageSummary:
+async def get_bloodline_lineage_summary(family_id: str, request: Request) -> BloodlineLineageSummary:
     summary = _engine(request).get_bloodline_lineage_summary(family_id)
     if summary is None:
         raise HTTPException(
@@ -638,7 +642,7 @@ def get_bloodline_lineage_summary(family_id: str, request: Request) -> Bloodline
 
 
 @router.get("/worlds/active/chronicles", response_model=List[ChronicleEntryData])
-def get_active_chronicles(
+async def get_active_chronicles(
     request: Request,
     limit: int = Query(default=50, ge=1, le=100),
 ) -> List[ChronicleEntryData]:
@@ -839,12 +843,12 @@ def search_active_world_events(
 
 
 @router.get("/worlds/active/analytics", response_model=Optional[CivilizationAnalyticsResponse])
-def get_active_world_analytics(request: Request) -> Optional[CivilizationAnalyticsResponse]:
+async def get_active_world_analytics(request: Request) -> Optional[CivilizationAnalyticsResponse]:
     return _engine(request).get_civilization_analytics()
 
 
 @router.get("/worlds/active/deaths", response_model=DeathRecordsResponse)
-def search_active_world_deaths(
+async def search_active_world_deaths(
     request: Request,
     query: Optional[str] = None,
     cause: Optional[str] = None,

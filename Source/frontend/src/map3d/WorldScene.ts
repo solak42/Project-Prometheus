@@ -204,6 +204,9 @@ class Swarm {
   }
 }
 
+/** Fighting armies carry their name below the troops, so it does not cover the name of the city they attack. */
+const armyLabelHeight = (a: ArmyView): number => (a.status === "fighting" ? -0.55 : 1.05);
+
 interface Label {
   el: HTMLButtonElement;
   text: string;
@@ -279,6 +282,8 @@ export class WorldScene {
   private readonly line: THREE.InstancedMesh;
   private readonly shotLines: THREE.LineSegments;
   private armies: ArmyView[] = [];
+  /** The colour of the realm each settlement belongs to. */
+  private realmColors = new Map<string, string>();
   private armyPos = new Map<string, THREE.Vector3>();
   private selectedArmyId: string | null = null;
   private readonly carts: Swarm;
@@ -731,6 +736,7 @@ export class WorldScene {
 
   setOverlay(input: OverlayInput): void {
     const { width: w0, height: h0 } = this.overlayCanvas;
+    this.realmColors = new Map(input.territoryCells.filter((c) => c.layer !== "overlap").map((c) => [c.settlement_id, c.color]));
     paintOverlay(this.overlayCanvas, input);
     if (!this.overlayTexture || this.overlayCanvas.width !== w0 || this.overlayCanvas.height !== h0) {
       this.overlayTexture?.dispose();
@@ -1000,7 +1006,7 @@ export class WorldScene {
       const n = Math.min(16, a.count);
       const row = Math.ceil(Math.sqrt(n));
       // Everyone faces the nearest enemy, or the way they are heading.
-      const foes = armies.filter((o) => o.side !== a.side);
+      const foes = armies.filter((o) => o.side !== a.side || (o.id !== a.id && a.status === "fighting" && o.status === "fighting" && o.home_settlement_id !== a.home_settlement_id));
       const foe = foes.sort((p, q) => Math.hypot(p.x - a.x, p.y - a.y) - Math.hypot(q.x - a.x, q.y - a.y))[0];
       const [lookX, lookY] = foe && Math.hypot(foe.x - a.x, foe.y - a.y) < 6 ? [foe.x, foe.y] : [a.post_x, a.post_y];
       const face = lookX === a.x && lookY === a.y ? 0 : Math.atan2(lookX - a.x, lookY - a.y);
@@ -1016,7 +1022,7 @@ export class WorldScene {
         const id = `${a.id}|${i}`;
         people.push({
           id, tx: cx + ox * c + oy * s, ty: cy - ox * s + oy * c, roam: 0, face,
-          ...soldierLook(id, unit, a.side === "raiders" ? "#8E2A22" : "#3F6FB0", a.status === "fighting"),
+          ...soldierLook(id, unit, a.side === "raiders" || a.foe ? "#8E2A22" : a.ai ? (this.realmColors.get(a.home_settlement_id) ?? "#7C838E") : "#3F6FB0", a.status === "fighting"),
         });
       }
     }
@@ -1048,13 +1054,13 @@ export class WorldScene {
     for (const a of this.armies) {
       const sum = sums.get(a.id);
       const [x, y, z] = sum ? this.ground(sum[0] / sum[2], sum[1] / sum[2]) : this.ground(a.x + 0.5, a.y + 0.5);
-      const color = a.side === "raiders" ? "#B3261E" : a.id === this.selectedArmyId ? "#FFD84D" : "#4C8FE0";
+      const color = a.side === "raiders" || a.foe ? "#B3261E" : a.ai ? (this.realmColors.get(a.home_settlement_id) ?? "#9AA0AA") : a.id === this.selectedArmyId ? "#FFD84D" : "#4C8FE0";
       this.banners.add(x, y, z, 0.95, 0.25, color);
       const old = this.armyPos.get(a.id);
       if (!old || Math.hypot(old.x - x, old.z - z) > 0.002) moved = true;
       this.armyPos.set(a.id, new THREE.Vector3(x, y, z));
       const label = this.labels.get(a.id);
-      if (label) label.pos.set(x, y + 1.05, z);
+      if (label) label.pos.set(x, y + armyLabelHeight(a), z);
     }
     this.banners.end();
     return moved;
@@ -1472,13 +1478,13 @@ export class WorldScene {
         const now = this.armies.find((it) => it.id === a.id) ?? a;
         return { kind: "army", id: now.id, x: now.x, y: now.y };
       });
-      const raiders = a.side === "raiders";
+      const raiders = a.side === "raiders" || Boolean(a.foe);
       const chosen = a.id === this.selectedArmyId;
-      label.el.className = `map3d-label is-army${raiders ? " is-raiders" : ""}${chosen ? " is-selected" : ""}`;
+      label.el.className = `map3d-label is-army${raiders ? " is-raiders" : a.ai ? " is-rival" : ""}${chosen ? " is-selected" : ""}`;
       this.setLabelText(label, `⚔ ${a.name} · ${a.count}`);
-      label.priority = (raiders ? 2e6 : 5e4) + (chosen ? 1e6 : 0) + a.count;
+      label.priority = (raiders || a.status === "fighting" ? 2e6 : a.foe ? 1e6 : a.ai ? 0 : 5e4) + (chosen ? 1e6 : 0) + a.count;
       const p = this.armyPos.get(a.id)!;
-      label.pos.set(p.x, p.y + 1.05, p.z);
+      label.pos.set(p.x, p.y + armyLabelHeight(a), p.z);
     }
     for (const s of this.settlements) {
       seen.add(s.id);

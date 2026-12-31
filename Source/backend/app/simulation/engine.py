@@ -32,7 +32,7 @@ import ctypes
 import secrets
 import sys
 import time
-from typing import Any, Callable, Deque, Dict, List, Optional, Set, Tuple
+from typing import Any, Callable, Deque, Dict, FrozenSet, List, Optional, Set, Tuple
 
 from app.core.config import (
     ALLOWED_AUTOSAVE_INTERVALS,
@@ -163,6 +163,7 @@ from app.simulation.otherworld import OtherworldRegistry, OtherworldSystem
 from app.simulation.progression import ProgressionSystem
 from app.simulation.roads import RoadSystem
 from app.simulation import city_management
+from app.simulation.kingdoms import KingdomsSystem
 from app.simulation.settlements import BuildingRegistry, SettlementSystem
 from app.simulation.species import SpeciesRegistry, get_default_species_registry
 from app.simulation.technology import TechnologyRegistry, TechnologySystem
@@ -260,6 +261,8 @@ _CITY_ACTIONS = frozenset(
         "command_army",
         "disband_army",
         "set_raids",
+        "set_rivals",
+        "offer_peace",
     }
 )
 
@@ -300,6 +303,7 @@ class SimulationEngine:
         self._diplomacy_system = DiplomacyAndDisastersSystem(self._disaster_registry)
         self._conflict_system = CivilizationConflictSystem()
         self._military = MilitarySystem()
+        self._kingdoms = KingdomsSystem(self._military)
         self._road_system: Optional[RoadSystem] = None
         self._otherworld_registry = OtherworldRegistry()
         self._otherworld_system = OtherworldSystem(self._otherworld_registry)
@@ -906,6 +910,7 @@ class SimulationEngine:
                 diplomacy=list(self._diplomacy.values()) if self._diplomacy else None,
                 disasters=list(self._disasters.values()) if self._disasters else None,
                 armies=list(self._military.armies.values()) or None,
+                rivalry=self._kingdoms.state if self._kingdoms.active else None,
             )
             self._active_world = self._active_world.model_copy(
                 update={"simulation_hash": sim_hash}
@@ -1122,6 +1127,7 @@ class SimulationEngine:
             self._road_system.load_state(self._repo.load_roads(metadata.id))
         self._conflict_system.load_state(self._repo.load_conflicts(metadata.id))
         self._military.load_state(self._repo.load_armies(metadata.id))
+        self._kingdoms.load_state(self._repo.load_rivalry(metadata.id))
         self._dirty_wildlife.clear()
         self._deleted_wildlife.clear()
         self._dirty_monsters.clear()
@@ -1564,6 +1570,9 @@ class SimulationEngine:
             )
             self._military.dirty.clear()
             self._military.deleted.clear()
+            if self._kingdoms.dirty or force_full:
+                self._repo.save_rivalry(self._active_world.id, self._kingdoms.state)
+                self._kingdoms.dirty = False
             if force_full:
                 self.refresh_hall_of_legends(persist=True)
         return saved
@@ -2055,6 +2064,7 @@ class SimulationEngine:
                     rebuild_territory_cb=_rebuild_territory,
                     notifications=raw_notifications,
                     global_events=citizen_events,
+                    battles=self._battles() if self._kingdoms.active else None,
                 )
                 if len(self._conflict_system.dirty_conflicts) > prev_cf_dirty:
                     self._rev_civic += 1
@@ -2082,7 +2092,10 @@ class SimulationEngine:
             # 3d. v1.1 Armies, raids and sieges (nothing to do unless the player raised some)
             if self._active_world.awakened and self._living_citizens:
                 known_records = len(self._pending_combat_records)
-                if self._military.step(self._war_context(raw_notifications, citizen_events)):
+                war = self._war_context(raw_notifications, citizen_events)
+                if self._kingdoms.step(war, self._city_blocked_tiles):
+                    self._rev_civic += 1
+                if self._military.step(war):
                     self._rev_civic += 1
                 if len(self._pending_combat_records) > known_records:
                     self._combat_records = (self._pending_combat_records[known_records:][::-1] + self._combat_records)[:150]
@@ -3190,6 +3203,7 @@ class SimulationEngine:
         self._economy_summary = self._compute_economy_summary()
         return WorldFullState(
             armies=self.get_army_views(),
+            rivalry=self._kingdoms.state.model_dump(),
             world=self._active_world,
             tiles=self._active_tiles,
             clock=self._clock.snapshot(),
@@ -3272,6 +3286,7 @@ class SimulationEngine:
             monster_markers=monster_markers,
             party_markers=party_markers,
             armies=self.get_army_views(),
+            rivalry=self._kingdoms.state.model_dump(),
             tower_shots=[list(t) for t in self._military.shots],
             threat_grid=self._cached_threat_grid if self._active_world.ecosystems_initialized else None,
             labyrinth_marker=labyrinth_marker,
@@ -3360,6 +3375,7 @@ class SimulationEngine:
                 if p.status != "disbanded"
             ],
             "armies": self.get_army_views(),
+            "rivalry": self._kingdoms.state.model_dump(),
             "tower_shots": [list(t) for t in self._military.shots],
             "labyrinth_marker": (
                 [
@@ -3463,12 +3479,19 @@ class SimulationEngine:
     def get_army_views(self) -> List[Dict[str, Any]]:
         """Armies as the player sees them: soldiers summed up by kind."""
         out = []
+        cities = self._settlement_system.settlements if self._settlement_system else {}
+        yours = self._kingdoms.your_cities() or set()
+        realm = self._kingdoms.state.polity_id
+        at_war = {p for c in self._conflict_system.wars_of(realm) for p in (c.polity_a_id, c.polity_b_id)} if yours and realm else set()
         for a in self._military.armies.values():
             view = a.model_dump(exclude={"soldiers", "path", "world_id", "hit_points", "loot", "siege_deaths"})
             units: Dict[str, int] = {}
             for s in a.soldiers:
                 units[s.unit] = units.get(s.unit, 0) + 1
             view["units"] = units
+            home = cities.get(a.home_settlement_id)
+            # An enemy of the player: at war with their realm, or on its way to one of their cities.
+            view["foe"] = a.ai and (a.target_id in yours or (home is not None and home.polity_id in at_war))
             out.append(view)
         return out
 
@@ -3505,7 +3528,19 @@ class SimulationEngine:
             bury=lambda c, cause: self._bury_fallen(c, cause, notifications, events),
             rebuild_territory=rebuild,
             combat_records=self._pending_combat_records,
+            diplomacy=self._diplomacy,
+            yours=self._kingdoms.your_cities(),
         )
+
+    def _battles(self) -> Set[FrozenSet[str]]:
+        """Pairs of realms with an army on its way to, or in front of, the other's cities."""
+        out: Set[FrozenSet[str]] = set()
+        cities = self._settlement_system.settlements
+        for a in self._military.armies.values():
+            home, goal = cities.get(a.home_settlement_id), cities.get(a.target_id or "")
+            if a.side == "city" and home and goal and home.polity_id and goal.polity_id:
+                out.add(frozenset((home.polity_id, goal.polity_id)))
+        return out
 
     def _bury_fallen(
         self,
@@ -4052,6 +4087,8 @@ class SimulationEngine:
                 self._dirty_citizens.add(nc.id)
         elif req.intervention_type in ("add_citizens", "found_settlement", "build_road"):
             record, new_citizens = self._execute_sovereign_intervention(req, notifs)
+            if req.intervention_type == "found_settlement" and record.target_id in self._settlement_system.settlements:
+                self._kingdoms.adopt(self._war_context(notifs, city_events), self._settlement_system.settlements[record.target_id])
             new_citizen = None
             sanctuaries_changed = False
             for nc in new_citizens:
@@ -4170,6 +4207,8 @@ class SimulationEngine:
         ss.breached_tiles = self._military.breached_tiles()
         s = city_management.require_city(ss, req.target_settlement_id)
         action = req.intervention_type
+        if action not in ("set_rivals", "offer_peace"):
+            self._kingdoms.require_yours(s)
         x, y = s.x, s.y
         params: Dict[str, Any] = {"free": True} if req.free else {}
         delta: Dict[str, Any] = {}
@@ -4263,6 +4302,11 @@ class SimulationEngine:
             ss.dirty_settlements.add(s.id)
             params["raids"] = s.management.raids
             summary = f"Raiders {'may now attack' if s.management.raids else 'will leave alone'} {s.name}."
+        elif action == "set_rivals":
+            params["rivals"] = req.rivals
+            summary = self._kingdoms.set_level(self._war_context(notifications, events), s, req.rivals)
+        elif action == "offer_peace":
+            summary = self._kingdoms.offer_peace(self._war_context(notifications, events), s)
         else:  # set_auto_build
             s.management.auto_build = bool(req.auto_build)
             ss.dirty_settlements.add(s.id)

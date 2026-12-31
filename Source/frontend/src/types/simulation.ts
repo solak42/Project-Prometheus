@@ -149,7 +149,9 @@ export type InterventionType =
   | "train_soldiers"
   | "command_army"
   | "disband_army"
-  | "set_raids";
+  | "set_raids"
+  | "set_rivals"
+  | "offer_peace";
 export type CityJob = "build" | "food" | "timber" | "stone" | "clay" | "ore";
 export type ChronicleScopeType = "era" | "recent_decade" | "citizen" | "bloodline" | "settlement";
 export type ChronicleStyleType = "archival_telemetry" | "chronicler_annals" | "biographical_dossier";
@@ -802,10 +804,23 @@ export interface ArmyUnitOption {
 }
 
 /** A city's army, or raiders on their way to one. */
+export type RivalLevel = "off" | "cautious" | "bold";
+/** Whether other realms act by themselves, and which one the player leads. */
+export interface RivalryState {
+  level: RivalLevel;
+  polity_id: string | null;
+  city_ids: string[];
+  since_tick: number;
+}
+
 export interface ArmyView {
   id: string;
   name: string;
   side: "city" | "raiders";
+  /** Led by a rival kingdom. */
+  ai?: boolean;
+  /** At war with the player, or marching on one of their cities. */
+  foe?: boolean;
   home_settlement_id: string;
   x: number;
   y: number;
@@ -914,6 +929,7 @@ export interface SettlementData {
   zero_pop_ticks: number;
   founder_ids: string[];
   polity_id: string | null;
+  polity_name?: string | null;
   is_capital: boolean;
   governance_type: GovernanceType;
   leader_id: string | null;
@@ -1592,6 +1608,7 @@ export interface DungeonStateResponse {
 
 export interface WorldFullState {
   armies?: ArmyView[];
+  rivalry?: RivalryState;
   world: WorldMetadata;
   tiles: TileData[];
   clock: ClockState;
@@ -1646,6 +1663,7 @@ export interface CompactMapFrame {
   monster_markers?: MonsterMarker[];
   party_markers?: PartyMarker[];
   armies?: ArmyView[];
+  rivalry?: RivalryState;
   tower_shots?: TowerShot[];
   threat_grid?: number[] | null;
   labyrinth_marker?: LabyrinthMarker | null;
@@ -1899,6 +1917,7 @@ export interface ExecuteInterventionRequest {
   army_order?: "go" | "stop" | "return" | null;
   attack_city?: boolean;
   raids?: boolean | null;
+  rivals?: RivalLevel | null;
   confirmed: boolean;
 }
 
@@ -2211,6 +2230,7 @@ export interface MapFrameDeltaResponse {
   monster_markers?: MonsterMarker[];
   party_markers?: PartyMarker[];
   armies?: ArmyView[];
+  rivalry?: RivalryState;
   tower_shots?: TowerShot[];
   labyrinth_marker?: LabyrinthMarker | null;
   disasters?: WorldDisasterData[];

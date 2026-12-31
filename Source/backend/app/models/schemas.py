@@ -152,6 +152,9 @@ InterventionType = Literal[
     "command_army",
     "disband_army",
     "set_raids",
+    # v1.1 rival kingdoms
+    "set_rivals",
+    "offer_peace",
 ]
 ChronicleScopeType = Literal["era", "recent_decade", "citizen", "bloodline", "settlement"]
 ChronicleStyleType = Literal["archival_telemetry", "chronicler_annals", "biographical_dossier"]
@@ -1830,6 +1833,7 @@ class InitializeEcosystemsRequest(BaseModel):
 
 class WorldFullState(BaseModel):
     armies: List[Dict[str, Any]] = Field(default_factory=list)
+    rivalry: Dict[str, Any] = Field(default_factory=dict)
     world: WorldMetadata
     tiles: List[TileData]
     clock: ClockState
@@ -1884,6 +1888,7 @@ class CompactMapFrame(BaseModel):
     monster_markers: List[List[Any]] = Field(default_factory=list)
     party_markers: List[List[Any]] = Field(default_factory=list)
     armies: List[Dict[str, Any]] = Field(default_factory=list)
+    rivalry: Dict[str, Any] = Field(default_factory=dict)
     tower_shots: List[List[int]] = Field(default_factory=list)
     threat_grid: Optional[List[int]] = None
     labyrinth_marker: Optional[List[Any]] = None
@@ -2186,6 +2191,7 @@ class ExecuteInterventionRequest(BaseModel):
     army_order: Optional[Literal["go", "stop", "return"]] = None
     attack_city: bool = False
     raids: Optional[bool] = None
+    rivals: Optional[Literal["off", "cautious", "bold"]] = None
     confirmed: bool = False
 
 
@@ -2205,6 +2211,15 @@ class SoldierData(BaseModel):
     unit: str
 
 
+class RivalryData(BaseModel):
+    """Whether other realms act by themselves, and which realm the player leads."""
+
+    level: Literal["off", "cautious", "bold"] = "off"
+    polity_id: Optional[str] = None
+    city_ids: List[str] = Field(default_factory=list)
+    since_tick: int = 0
+
+
 class ArmyData(BaseModel):
     """A city's army of residents, or a band of raiders from beyond the map."""
 
@@ -2212,6 +2227,8 @@ class ArmyData(BaseModel):
     world_id: str
     name: str
     side: Literal["city", "raiders"] = "city"
+    # Raised and led by a rival kingdom.
+    ai: bool = False
     # The city an army belongs to, or the one raiders are after.
     home_settlement_id: str
     x: int
